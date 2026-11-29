@@ -1,15 +1,17 @@
 ---
-- name: Install thermal camera dependencies
+- name: Install telemetry dependencies
   ansible.builtin.apt:
     name:
-      - ffmpeg
       - python3-spidev
-      - python3-gpiozero
-      - python3-lgpio
       - sqlite3
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+- name: Install legacy buzzer GPIO packages on Pi Zero
+  ansible.builtin.apt:
+    name: [python3-gpiozero, python3-lgpio]
+    state: present
 
 - name: Ensure boot directory is determined
   ansible.builtin.include_role:
@@ -25,14 +27,24 @@
     regexp: '^#?dtparam=spi='
     line: 'dtparam=spi=on'
   notify: Reboot thermal Pi
+  when: thermal_bme_enabled
 
 - name: Add user to hardware groups
   ansible.builtin.user:
     name: "{{ thermal_user }}"
-    groups: spi,gpio,video
+    groups: spi,gpio
     append: true
 
 # --- scripts ---
+- name: Deploy the web dashboard icons
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/home/{{ thermal_user }}/{{ item }}"
+    owner: "{{ thermal_user }}"
+    group: "{{ thermal_user }}"
+    mode: "0644"
+  loop: [favicon-pi0-v2.png, favicon-pi0-v3.ico]
+
 - name: Deploy thermal_web.py
   ansible.builtin.copy:
     src: thermal_web.py
@@ -60,6 +72,10 @@
     content: |
       SCRAPER_API_KEY={{ thermal_scraper_api_key }}
       ZENROWS_API_KEY={{ thermal_zenrows_api_key }}
+      THERMAL_PORT={{ thermal_port }}
+      BME_ENABLED={{ '1' if thermal_bme_enabled else '0' }}
+      THERMAL_BME_ONLY={{ '1' if thermal_bme_only else '0' }}
+      BME_SPI_BUS={{ thermal_bme_bus }}
       THERMAL_CHERNIHIV_OUTAGE_GROUP={{ thermal_chernihiv_outage_group }}
   no_log: true
   notify: Restart thermal-web

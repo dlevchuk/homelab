@@ -19,7 +19,7 @@ class HostHelper(unittest.TestCase):
         self.metrics = Mock(return_value={'fan_rpm': 1200})
         namespace = dict(BaseHTTPRequestHandler=BaseHTTPRequestHandler, json=json,
                          subprocess=Mock(run=self.command, SubprocessError=subprocess.SubprocessError),
-                         read_metrics=self.metrics)
+                         read_metrics=self.metrics, container_sample=42, container_sample_stale=False, container_usage={'live': {'cpu': '2.4%', 'memory': '30MiB', 'rx': '12kB', 'tx': '4kB'}})
         exec(compile(ast.Module(body=[handler], type_ignores=[]), str(SCRIPT), 'exec'), namespace)
         self.handler = namespace['Handler']
 
@@ -49,3 +49,18 @@ class HostHelper(unittest.TestCase):
         self.handler.do_GET(request)
         request.reply.assert_called_with({'fan_rpm':1200})
         self.command.assert_not_called()
+
+    def test_container_listing_exposes_only_status_fields(self):
+        self.command.return_value.stdout = json.dumps({
+            'Names': 'demo', 'State': 'exited', 'Status': 'Exited (0)', 'Ports': 'ignored',
+        }) + '\n' + json.dumps({'Names': 'live', 'State': 'running', 'Status': 'Up 1 minute'})
+        request = Mock(path='/containers')
+        self.handler.do_GET(request)
+        request.reply.assert_called_once_with({'containers': [
+            {'name': 'demo', 'state': 'exited', 'status': 'Exited (0)'},
+            {'name': 'live', 'state': 'running', 'status': 'Up 1 minute', 'cpu': '2.4%', 'memory': '30MiB', 'rx': '12kB', 'tx': '4kB'},
+        ], 'updated_at': 42, 'stale': False})
+        self.command.assert_called_once_with(
+            ['/usr/bin/docker', 'ps', '--all', '--format', '{{json .}}'],
+            capture_output=True, text=True, check=True, timeout=2,
+        )

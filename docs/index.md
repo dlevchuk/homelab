@@ -12,11 +12,10 @@
 
 ## Services and monitoring
 
-- [Glance](glance.md) — Pi 5 dashboard.
-- [Pi 5 hardware app](pi5-dashboard.md) — Docker, GPIO/SPI, sensors, fan control and history.
+- [Pi Dashboard](pi5-dashboard.md) — service cards, host metrics, bookmarks, sensors and GPIO controls.
 - [Hermes](hermes.md) — assistant and personal Telegram integration.
 - [Wishlist monitoring](wishlist.md) — Changedetection.io and price synchronization.
-- [Thermal camera](thermal-camera.md) — streaming, sensors and telemetry.
+- [Telemetry dashboards](thermal-camera.md) — outages, BME280 and host telemetry.
 - [Power and internet recovery](outage-notify.md) — reboot events and durable notifications.
 - [Power alerts](power-alerts.md) — text summaries from public Chernihivoblenergo JSON.
 - [Meteo](meteo.md) — weather reports; workflow currently disabled.

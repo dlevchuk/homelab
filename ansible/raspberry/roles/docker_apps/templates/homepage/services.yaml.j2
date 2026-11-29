@@ -3,13 +3,16 @@
 # https://gethomepage.dev/configs/services/
 
 {% set app_host = homepage_host | default(ansible_host) %}
+{% macro local_description(english, ukrainian) -%}
+{{ (ukrainian if homepage_service_locale | default('en') == 'uk' else english) | to_json }}
+{%- endmacro %}
 
 - Infrastructure:
 {% if enable_portainer | default(true) %}
     - Portainer:
         icon: portainer
         href: http://{{ app_host }}:9000
-        description: Docker container management
+        description: {{ local_description("Docker container management", "Керування контейнерами Docker") }}
         server: my-docker
         container: portainer
         showStats: true
@@ -18,7 +21,12 @@
     - Portainer:
         icon: portainer
         href: {{ portainer_hub_url }}
-        description: Docker management (hub on Pi 4, agent here)
+        description: {{ local_description("Docker management (hub on Pi 4, agent here)", "Керування Docker · хаб на Pi 4") }}
+{% if enable_portainer_agent | default(false) | bool %}
+        server: my-docker
+        container: portainer_agent
+        showStats: true
+{% endif %}
         siteMonitor: {{ portainer_hub_url }}
 {% endif %}
 
@@ -26,7 +34,7 @@
     - Dozzle:
         icon: dozzle
         href: http://{{ app_host }}:8888
-        description: Real-time container log viewer
+        description: {{ local_description("Real-time container log viewer", "Журнали контейнерів наживо") }}
         server: my-docker
         container: dozzle
         showStats: true
@@ -35,13 +43,18 @@
     - Dozzle:
         icon: dozzle
         href: {{ dozzle_hub_url }}
-        description: Container logs (hub on Pi 4, agent here)
+        description: {{ local_description("Container logs (hub on Pi 4, agent here)", "Журнали контейнерів · хаб на Pi 4") }}
+{% if enable_dozzle_agent | default(false) | bool %}
+        server: my-docker
+        container: dozzle-agent
+        showStats: true
+{% endif %}
         siteMonitor: {{ dozzle_hub_url }}
 {% endif %}
 
     - Watchtower:
         icon: watchtower
-        description: Automated container updater
+        description: {{ local_description("Automated container updater", "Автоматичне оновлення контейнерів") }}
         server: my-docker
         container: watchtower
         showStats: true
@@ -50,7 +63,7 @@
     - Uptime Kuma:
         icon: uptime-kuma
         href: http://{{ app_host }}:3001
-        description: Self-hosted uptime monitor
+        description: {{ local_description("Self-hosted uptime monitor", "Моніторинг доступності") }}
         server: my-docker
         container: uptime-kuma
         showStats: true
@@ -61,7 +74,7 @@
     - Beszel:
         icon: beszel
         href: http://{{ app_host }}:8090
-        description: Lightweight server & Docker monitoring
+        description: {{ local_description("Lightweight server & Docker monitoring", "Моніторинг серверів і Docker") }}
         server: my-docker
         container: beszel
         showStats: true
@@ -70,7 +83,12 @@
     - Beszel:
         icon: beszel
         href: {{ beszel_hub_url }}
-        description: Server monitoring (hub on Pi 4, agent here)
+        description: {{ local_description("Server monitoring (hub on Pi 4, agent here)", "Моніторинг серверів · хаб на Pi 4") }}
+{% if enable_beszel_agent | default(false) | bool %}
+        server: my-docker
+        container: beszel-agent
+        showStats: true
+{% endif %}
         siteMonitor: {{ beszel_hub_url }}
 {% endif %}
 
@@ -78,7 +96,7 @@
     - AdGuard Home:
         icon: adguard-home
         href: http://{{ app_host }}:3000
-        description: Network-wide ad blocking & DNS
+        description: {{ local_description("Network-wide ad blocking & DNS", "Блокування реклами в мережі та DNS") }}
         server: my-docker
         container: adguardhome
         showStats: true
@@ -90,7 +108,7 @@
     - Gitea:
         icon: gitea
         href: http://{{ ansible_host }}:{{ gitea_port }}/
-        description: GitHub mirrors · Tailscale
+        description: {{ local_description("GitHub mirrors · Tailscale", "Дзеркала GitHub · Tailscale") }}
         server: my-docker
         container: gitea
         showStats: true
@@ -99,7 +117,7 @@
     - Changedetection:
         icon: changedetection
         href: {{ changedetection_public_url if changedetection_tailscale_enabled else "http://localhost:" ~ changedetection_port }}
-        description: Wishlist prices · {{ "Tailscale" if changedetection_tailscale_enabled else "SSH tunnel" }}
+        description: {{ local_description("Wishlist prices · " ~ ("Tailscale" if changedetection_tailscale_enabled else "SSH tunnel"), "Ціни зі списку бажань · " ~ ("Tailscale" if changedetection_tailscale_enabled else "SSH-тунель")) }}
         server: my-docker
         container: changedetection
         showStats: true
@@ -107,14 +125,14 @@
     - Changedetection:
         icon: changedetection
         href: {{ changedetection_hub_url }}
-        description: Wishlist prices · hosted on Pi 4
+        description: {{ local_description("Wishlist prices · hosted on Pi 4", "Ціни зі списку бажань · на Pi 4") }}
         siteMonitor: {{ changedetection_hub_url }}
 {% endif %}
 {% if enable_hermes | default(false) | bool and hermes_web_enabled | default(false) | bool %}
     - Hermes:
         icon: mdi-robot
         href: {{ hermes_web_public_url }}
-        description: AI agent · Web chat & Telegram
+        description: {{ local_description("AI agent · Web chat & Telegram", "ШІ-агент · вебчат і Telegram") }}
         server: my-docker
         container: hermes
         showStats: true
@@ -123,14 +141,17 @@
 {% if 'raspberry_pi5' in group_names and enable_pi5_dashboard | default(false) | bool %}
     - Pi 5 Sensors:
         icon: raspberry-pi
-        href: http://{{ app_host }}:{{ pi5_dashboard_port | default(8080) }}/
-        description: Sensors and GPIO pinout
+        href: http://{{ app_host }}:{{ pi5_dashboard_port | default(8080) }}/sensors
+        description: {{ local_description("Sensors and GPIO pinout", "Датчики та схема GPIO") }}
+        server: my-docker
+        container: pi5-dashboard
+        showStats: true
 {% endif %}
 
     - Syncthing:
         icon: syncthing
         href: http://{{ app_host }}:8384
-        description: Continuous file synchronization
+        description: {{ local_description("Continuous file synchronization", "Синхронізація файлів") }}
         server: my-docker
         container: syncthing
         showStats: true
@@ -139,7 +160,7 @@
     - Speedtest:
         icon: speedtest-tracker
         href: http://{{ app_host }}:8765
-        description: Network speed monitoring
+        description: {{ local_description("Network speed monitoring", "Вимірювання швидкості мережі") }}
         server: my-docker
         container: speedtest
         showStats: true
@@ -148,7 +169,7 @@
     - Glances:
         icon: glances
         href: http://{{ app_host }}:61208
-        description: System monitoring tool
+        description: {{ local_description("System monitoring tool", "Моніторинг системи") }}
         server: my-docker
         container: glances
         showStats: true
@@ -158,7 +179,7 @@
     - Home Assistant:
         icon: home-assistant
         href: http://{{ app_host }}:8123
-        description: Home automation platform
+        description: {{ local_description("Home automation platform", "Автоматизація розумного дому") }}
         server: my-docker
         container: homeassistant
         showStats: true
@@ -169,7 +190,7 @@
     - Duplicati:
         icon: duplicati
         href: http://{{ app_host }}:8200
-        description: Secure backup software
+        description: {{ local_description("Secure backup software", "Резервне копіювання") }}
         server: my-docker
         container: duplicati
         showStats: true
@@ -180,7 +201,7 @@
     - Thunderbird:
         icon: thunderbird
         href: http://{{ app_host }}:9080
-        description: Web-based email client
+        description: {{ local_description("Web-based email client", "Вебклієнт пошти") }}
         server: my-docker
         container: thunderbird
         showStats: true
@@ -191,7 +212,7 @@
     - FreshRSS:
         icon: freshrss
         href: http://{{ app_host }}:9191
-        description: Self-hosted RSS feed aggregator
+        description: {{ local_description("Self-hosted RSS feed aggregator", "Читач RSS-стрічок") }}
         server: my-docker
         container: freshrss
         showStats: true
@@ -202,7 +223,7 @@
     - Music Assistant:
         icon: music-assistant
         href: http://{{ app_host }}:8095
-        description: Music library & multi-room player manager
+        description: {{ local_description("Music library & multi-room player manager", "Музична бібліотека та відтворення в різних кімнатах") }}
         server: my-docker
         container: music-assistant
         showStats: true

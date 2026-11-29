@@ -23,9 +23,7 @@ ansible-playbook -i ansible/raspberry/hosts ansible/raspberry/site.yml \
 ```
 
 Open `http://raspberrypi.tail72e9f.ts.net:5000` from a device connected to your tailnet.
-Set a UI password and copy the key from Settings → API. The Glance/Homepage
-link points to this address; run the full playbook or the `glance` tag to refresh
-it. No SSH tunnel is needed. Tailnet ACLs must allow port 5000.
+Set a UI password and copy the key from Settings → API. Homepage and Pi Dashboard link to this address. Use the `homepage` tag on Pi 4 and the `pi5_dashboard` tag on Pi 5 to refresh their catalogs. No SSH tunnel is needed. Tailnet ACLs must allow port 5000.
 
 `changedetection_tailscale_enabled: true` on Pi 4 makes Ansible discover and
 validate its local Tailscale IPv4 using `tailscale ip -4`; a missing address
@@ -159,7 +157,7 @@ is still required once; subsequent card and watch creation is automated.
 
 The monitoring UI and exporter run on Pi 4 at
 `http://raspberrypi.tail72e9f.ts.net:5000`. Homepage on Pi 4 shows the local
-container card; Glance on Pi 5 keeps a remote link and HTTP monitor via
+container card; Pi Dashboard on Pi 5 links to the remote UI via
 `changedetection_hub_url`. Both use the stable Tailscale hostname.
 
 Audit watches with OneMoreThing’s `scripts/audit-monitors.py`, then use

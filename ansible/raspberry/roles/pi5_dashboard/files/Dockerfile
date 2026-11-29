@@ -2,7 +2,8 @@ FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-libgpiod python3-spidev tzdata \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY pi5_dashboard.py ./
+COPY pi5_dashboard.py services.json bookmarks.json favicon-pi5-v2.png favicon-pi5-v3.ico ./
+COPY service-icons ./service-icons
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DASHBOARD_PORT=8080 \
     PIR_HISTORY_DB=/data/motion.sqlite3 DASHBOARD_HOST_SOCKET=/run/pi5-dashboard-host/api.sock
 USER 1000:1000

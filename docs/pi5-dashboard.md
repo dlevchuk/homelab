@@ -1,18 +1,22 @@
 # Raspberry Pi 5 sensor dashboard
 
-The `pi5_dashboard` Ansible role runs the ARM64 Docker container `pi5-dashboard` at `http://<pi5-host>:8080/`. The separate `pi5-dashboard-host.service` supplies host telemetry and fixed fan commands through a local Unix socket. The former `pi5-dashboard.service`, standalone script and user sudo rule have been removed. Dashboard access and hardware controls still require no sign-in; network exposure is unchanged.
+The `pi5_dashboard` Ansible role runs the ARM64 Docker container `pi5-dashboard` at `http://<pi5-host>:8080/`, with hardware controls at `/sensors`. The separate `pi5-dashboard-host.service` supplies host telemetry and fixed fan commands through a local Unix socket. The former `pi5-dashboard.service`, standalone script and user sudo rule have been removed. Dashboard access and hardware controls still require no sign-in; network exposure is unchanged.
+
+## Services and containers
+
+The dashboard shows **Інфраструктура** and **Застосунки** on the home page. On wide screens, the two service sections occupy separate vertical columns. The third column shows Pi 5 uptime, CPU utilization, 1/5/15-minute load averages, RAM use, root filesystem use, and bookmarks from the shared Homepage catalog. On narrow screens, host status appears first, then the service lists and bookmarks. The **Датчики та піни** link opens the hardware dashboard at `/sensors`. Ansible builds the service catalog from the shared Homepage template. The whole linked card opens its service, and the name remains a keyboard-accessible link. Service cards use locally served logos from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) and link to their web interfaces and show local container status when a container is configured. Portainer, Dozzle, and Beszel each use one card with a link to the Pi 4 hub and metrics from their local Pi 5 agent. Containers outside the catalog also get cards. Agent containers appear under Infrastructure and the rest under Applications. Cards refresh every 15 seconds and show CPU, memory, and cumulative received (RX) and sent (TX) traffic in four aligned cells for running containers on Pi 5. Services without local metrics show a dash. The host helper samples Docker usage in the background and returns the most recent sample with container status. The badge shows HTTP reachability and round-trip time measured from Pi 5 for linked cards, or the Docker container state for cards without a link. Login challenges and redirects count as reachable. A summary counts available endpoints and shows the duration since the first failed check. The exact time is in the tooltip and the expandable incident journal. If a metrics refresh fails, the page keeps the last values, dims them and shows their sample time. CPU, RAM, and root disk usage use percentage rings, with used and total capacity shown for RAM and disk. The host widget charts the last hour of CPU and RAM readings with time markers and peaks. The root helper retains up to 24 hours of samples and completed incidents in `/var/lib/pi5-dashboard-host/monitoring.sqlite3` and keeps ongoing incidents until recovery. Samples and incident start times survive service restarts. The navigation switches between services and hardware in the same document and supports direct links and browser history.
 
 ## Runtime and data
 
 - Image: `local/pi5-dashboard:latest`, built on the Pi from `/opt/pi5-dashboard/Dockerfile` and the role's Python files. Debian Trixie supplies Python, libgpiod v2 and spidev. Ansible uses `docker build` with BuildKit, sharing the cache with manual builds; registry failures are retried three times. `--pull=false` avoids forcing a base-image refresh, but an uncached build still needs network access. The legacy Docker API builder is not used.
 - Non-root: host user's UID/GID, supplementary gpio/spi device groups, no added capabilities, no-new-privileges, read-only root filesystem, small `/tmp` tmpfs. No privileged mode, host root, Docker socket or writable `/sys` mount. In Ansible, keep the tmpfs specification as one quoted list item (`"/tmp:rw,noexec,nosuid,size=16m"`); an unquoted YAML flow list splits it at commas and Docker rejects `noexec` as a mount path.
-- Devices: only the RP1 gpiochip and `/dev/spidev0.0`. Ansible discovers the chip by `pinctrl-rp1` label and resolves its real path; on the migrated Pi it is `/dev/gpiochip0`. Reapply the role if OS updates renumber GPIO devices.
-- History: `/home/pi/docker/pi5-dashboard/motion.sqlite3`, mounted at `/data/motion.sqlite3`. This is the active history database. The native database was removed only after verifying that all its records existed in this database.
+- Devices: the RP1 gpiochip and `/dev/spidev0.0` for LEDs. Ansible discovers the chip by `pinctrl-rp1` label and resolves its real path; on the migrated Pi it is `/dev/gpiochip0`. Reapply the role if OS updates renumber GPIO devices.
+- PIR history: `/home/pi/docker/pi5-dashboard/motion.sqlite3`, mounted at `/data/motion.sqlite3`. This is the active history database. The native database was removed only after verifying that all its records existed in this database.
 - Timezone: `TZ=Europe/Kyiv` inside the container, matching the host’s Kyiv time.
 - Restart: Docker `unless-stopped`; HTTP healthcheck checks access to host telemetry. Logs: JSON rotation, 3 × 10 MiB.
 - Host helper: sources in `/opt/pi5-dashboard-host`, socket `/run/pi5-dashboard-host/api.sock` with root:pi ownership and mode 0660. The runtime directory is preserved during service restarts so the container's bind mount remains valid. No TCP listener.
 
-The helper accepts `GET /status` and `POST /fan` with only `auto`, `on`, or `off`. It reads real host temperature, uptime, throttling, GPIO modes, fan PWM and RPM. It runs the existing root-owned `/usr/local/sbin/pi5-fan-control`; container requests never supply a shell command. The kernel temperature policy remains independent of Docker.
+The helper accepts `GET /status`, `GET /containers`, `GET /resources`, `GET /checks` and `POST /fan` with only `auto`, `on`, or `off`. It reads real host temperature, uptime, throttling, GPIO modes, fan PWM and RPM. It runs the existing root-owned `/usr/local/sbin/pi5-fan-control`; container requests never supply a shell command. The kernel temperature policy remains independent of Docker.
 
 ```sh
 docker ps --filter name=pi5-dashboard
@@ -25,15 +29,16 @@ curl --unix-socket /run/pi5-dashboard-host/api.sock http://localhost/status
 
 ## Hardware
 
+
 | Device | Signal | Physical pin |
 | --- | --- | --- |
 | WS2813 LEDs | SPI0 MOSI (BCM GPIO10) | 19 |
 | MH-FMD buzzer | BCM GPIO24 | 18 |
 | HC-SR505 PIR | BCM GPIO25 | 22 |
-| SC1148 cooler | PWM BCM GPIO18 / tach BCM GPIO23 | 12 / 16 |
+| SC1148 cooler | Blue PWM (BCM GPIO18) / yellow tach (BCM GPIO23) | 12 / 16 |
 | Breadboard common ground | GND | 20 |
 
-The YwRobot 545043 powers the breadboard's +5 V rail, including the cooler. GPIO18 carries the PWM signal, not the cooler's power supply. The RTC battery uses the separate `J5 / BAT` connector. The GPIO pinout labels physical pins 2 and 4 as 5 V; the breadboard has its own power supply.
+The red SC1148 wire goes to the breadboard +5 V rail. The black wire goes to the shared GND rail. The YwRobot 545043 powers the breadboard's +5 V rail, including the cooler. GPIO18 carries the PWM signal, not the cooler's power supply. The RTC battery uses the separate `J5 / BAT` connector. The GPIO pinout labels physical pins 2 and 4 as 5 V; the breadboard has its own power supply.
 
 Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.
 
@@ -43,11 +48,11 @@ Fan thresholds are 45 / 55 / 65 / 72 °C with 5 °C hysteresis. Each overlay par
 
 ## Interface and hardware errors
 
-“Підключення та GPIO” combines the header and breadboard, highlights related modules/pins, and optionally shows all 40 pins. Supply/wiring details are collapsible. GPIO states use readable names; physical pin numbers and BCM GPIO remain separate.
+The hardware page shares the services page palette and card styling. In the pinout legend, muted copper indicates 5 V, ochre indicates 3.3 V, and green indicates GPIO. “Підключення та GPIO” combines the header and breadboard, highlights related modules/pins, and optionally shows all 40 pins. Supply/wiring details are collapsible. GPIO states use readable names; physical pin numbers and BCM GPIO remain separate.
 
 Connection status reflects successful API polling. The initial loading label is shown only before the first response; normal background polling keeps “Підключено” visible without blinking. Errors/timeouts dim stale readings. PIR, GPIO, SPI and tachometer errors are separate; unavailable PIR is not shown as “no motion,” and missing tachometer is distinct from zero RPM. Failed GPIO/SPI initialization requires restarting the container after correcting the underlying device/permission problem.
 
-PIR records rising edges in SQLite, retaining up to 1000 events. The page offers “Остання година” and “Сьогодні,” counts retained events and shows 5-minute/hourly bars plus the latest 20 events. Day boundaries follow the Pi's timezone. The counter “За цей запуск” resets with the process; stored history survives container restart/recreation. History predates Docker when migrated from the original database.
+The PIR history panel starts collapsed. PIR records rising edges in SQLite, retaining up to 1000 events. The page offers “Остання година” and “Сьогодні,” counts retained events and shows 5-minute/hourly bars plus the latest 20 events. Day boundaries follow the Pi's timezone. The counter “За цей запуск” resets with the process; stored history survives container restart/recreation. History predates Docker when migrated from the original database.
 
 LED modes change only after successful SPI transfer. Transfer failure returns HTTP 503; background effect failure also makes the UI state unconfirmed. WS2813 has no feedback channel: successful SPI transfer does not prove physical illumination. Brightness 0–100% scales output RGB without changing the selected source color and applies to rainbow. Brightness defaults to 100% after restart. Off retains the last source RGB; startup and graceful shutdown send an off frame.
 

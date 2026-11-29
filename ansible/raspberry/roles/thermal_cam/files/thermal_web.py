@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import os
 import re
-import sys
 import struct
 
 # Systemd services often run with HOME=/ or invalid home, breaking lgpio pipe creation (//.lgd-nfy0).
@@ -14,11 +13,11 @@ import time
 import json
 import math
 import shutil
-import signal
 import threading
-import queue
 import subprocess
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from calendar import monthrange
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.request
 import urllib.parse
@@ -26,20 +25,10 @@ from urllib.parse import urlparse, parse_qs
 import sqlite3
 from contextlib import contextmanager
 
-DEVICE = "/dev/video0"
 PORT = int(os.environ.get("THERMAL_PORT", "8080"))
-BOUNDARY = "frame"
-DROP_FRAMES = int(os.environ.get("THERMAL_DROP_FRAMES", "20"))
-
-CAPTURE_FPS = int(os.environ.get("THERMAL_CAPTURE_FPS", "30"))
-MAX_STREAM_FPS = float(os.environ.get("THERMAL_MAX_FPS", str(CAPTURE_FPS)))
-MIN_STREAM_FPS = float(os.environ.get("THERMAL_MIN_FPS", "3"))
-QUALITY = os.environ.get("THERMAL_QUALITY", "3")
-SCALE = os.environ.get("THERMAL_SCALE", "")
-
-STALE_AFTER = float(os.environ.get("THERMAL_STALE_SEC", "3"))
-
-# BME280 uses SPI0/CE0: physical pins 19, 21, 23, and 24.
+BME_ENABLED = os.environ.get("BME_ENABLED", "1") == "1"
+BME_ONLY = os.environ.get("THERMAL_BME_ONLY") == "1"
+# Pi Zero uses SPI0; Pi 5 uses SPI1 to keep WS2813 traffic on SPI0.
 # Read it directly through python3-spidev to avoid a Blinka/CE0 ownership conflict.
 BME_SPI_BUS = int(os.environ.get("BME_SPI_BUS", "0"))
 BME_SPI_DEVICE = int(os.environ.get("BME_SPI_DEVICE", "0"))
@@ -49,56 +38,20 @@ BME_READ_INTERVAL = float(os.environ.get("BME_READ_INTERVAL", "2"))
 REC_DIR = os.environ.get("THERMAL_REC_DIR", os.path.expanduser("~/thermal_recordings"))
 DB_PATH = os.environ.get("THERMAL_DB_PATH", os.path.join(REC_DIR, "thermal.db"))
 BME_DB_INTERVAL = max(60, int(os.environ.get("BME_DB_INTERVAL", "300")))
-STATS_FIFO = "/tmp/thermal_signalstats.fifo"
 CONFIG_PATH = os.path.join(REC_DIR, "thermal_config.json")
 
-COLORMAPS = {
-    "gray": None,
-    "blackhot": "negate",
-    "ironbow": "pseudocolor=preset=turbo",
-    "rainbow": "pseudocolor=preset=spectral",
-}
-
 DEFAULT_CONFIG = {
-    "color_mode": os.environ.get("THERMAL_COLORMAP", "gray"),
-    "temp_scale": os.environ.get("THERMAL_TEMP_SCALE", ""),
-    "temp_offset": float(os.environ.get("THERMAL_TEMP_OFFSET", "0")),
-    "alert_max_temp": float(os.environ.get("THERMAL_ALERT_MAX", "70.0")),
-    "auto_cleanup_disk_pct": float(os.environ.get("THERMAL_CLEANUP_PCT", "85.0")),
     "weather_lat": float(os.environ.get("THERMAL_WEATHER_LAT", "51.520")),
     "weather_lon": float(os.environ.get("THERMAL_WEATHER_LON", "30.744")),
     "outage_target": os.environ.get("LOCATION_URL", os.environ.get("LOCATION_NAME", "")),
     "service_start": "",   # YYYY-MM-DD
+    "birthday": "",
 }
 
 config_lock = threading.Lock()
 # Serializes disk writes only.  Do not use this lock to protect `config`.
 config_file_lock = threading.Lock()
 config = DEFAULT_CONFIG.copy()
-
-MAX_STREAM_CLIENTS = int(os.environ.get("THERMAL_MAX_STREAM_CLIENTS", "10"))
-stream_clients_lock = threading.Lock()
-stream_clients_count = 0
-
-VIDEO_NAME_RE = re.compile(r"^thermal_\d{8}_\d{6}\.avi$")
-PHOTO_NAME_RE = re.compile(r"^thermal_snap_\d{8}_\d{6}\.jpg$")
-
-
-def rec_file_type(name):
-    """Returns 'video', 'photo', or None if the filename doesn't match a known pattern."""
-    if VIDEO_NAME_RE.match(name or ""):
-        return "video"
-    if PHOTO_NAME_RE.match(name or ""):
-        return "photo"
-    return None
-
-
-def safe_rec_path(raw_name):
-    """Returns filepath if name matches an expected recording/snapshot pattern, else None."""
-    if rec_file_type(raw_name) is None:
-        return None
-    return os.path.join(REC_DIR, raw_name)
-
 
 def load_config():
     if not os.path.exists(CONFIG_PATH):
@@ -108,9 +61,6 @@ def load_config():
             data = json.load(f)
         if not isinstance(data, dict):
             raise ValueError("configuration is not an object")
-        if "color_mode" in data and data["color_mode"] not in COLORMAPS:
-            print(f"[Config] Invalid color_mode in file, ignoring: {data['color_mode']!r}")
-            data.pop("color_mode")
         with config_lock:
             for k, v in data.items():
                 if k in config:
@@ -151,48 +101,6 @@ def save_config():
 load_config()
 
 START_TIME = time.time()
-state_lock = threading.Lock()
-color_mode = config["color_mode"] if config["color_mode"] in COLORMAPS else "gray"
-current_proc = None
-restart_count = 0
-first_start = True
-# Camera starts OFF by default; nothing spins up ffmpeg until /camera/on is called.
-camera_enabled = False
-camera_event = threading.Event()
-
-
-def set_camera_state(enabled: bool):
-    global camera_enabled, current_proc
-    with state_lock:
-        camera_enabled = enabled
-        if enabled:
-            camera_event.set()
-        else:
-            camera_event.clear()
-            proc = current_proc
-    if not enabled:
-        stop_recording()
-        if proc is not None:
-            try:
-                proc.terminate()
-            except Exception:
-                pass
-        with bus.cond:
-            bus.cond.notify_all()
-    return camera_enabled
-
-
-def toggle_camera_state():
-    with state_lock:
-        enabled = not camera_enabled
-    return set_camera_state(enabled)
-
-
-def is_camera_enabled():
-    with state_lock:
-        return camera_enabled
-
-
 def format_uptime(seconds):
     sec = int(seconds)
     days, sec = divmod(sec, 86400)
@@ -224,6 +132,27 @@ def get_system_uptime():
         return out
     except Exception:
         return format_uptime(time.time() - START_TIME)
+
+
+def get_boot_history():
+    with open("/proc/uptime", encoding="ascii") as uptime_file:
+        uptime = float(uptime_file.read().split()[0])
+    current = {"started": int(time.time() - uptime), "duration": format_uptime(uptime), "current": True}
+    try:
+        raw = subprocess.check_output(
+            ["journalctl", "--list-boots", "--output=json", "--no-pager", "--quiet"],
+            text=True, timeout=5, stderr=subprocess.DEVNULL,
+        )
+        boots = json.loads(raw)
+        previous = [
+            {"started": boot["first_entry"] // 1_000_000,
+             "duration": format_uptime(max(0, (boot["last_entry"] - boot["first_entry"]) / 1_000_000)),
+             "current": False}
+            for boot in reversed(boots) if boot["index"] < 0
+        ][:9]
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
+        return {"rows": [current], "journal_available": False}
+    return {"rows": [current, *previous], "journal_available": True}
 
 
 def get_cpu_temp():
@@ -383,7 +312,7 @@ def _s12(value):
 
 
 class BME280SpiReader:
-    """Small, dependency-free BME280 reader for SPI0/CE0."""
+    """Small, dependency-free BME280 reader using the configured SPI bus and chip select."""
 
     def __init__(self, bus=BME_SPI_BUS, device=BME_SPI_DEVICE, speed_hz=BME_SPI_SPEED_HZ):
         import spidev
@@ -477,6 +406,8 @@ bme_last_result = {"available": False, "temperature": None, "humidity": None, "p
 def get_bme280_reading():
     """Return a cached BME280 reading, retrying sensor setup after an error."""
     global bme_reader, bme_last_read, bme_last_result
+    if not BME_ENABLED:
+        return dict(bme_last_result, error="Датчик перенесено на Raspberry Pi 5")
     with bme_lock:
         now = time.monotonic()
         if now - bme_last_read < BME_READ_INTERVAL:
@@ -625,13 +556,15 @@ class ThermalDB:
 
     def query_outage_days(self, days):
         today = get_kyiv_now().date()
-        first_day = today - timedelta(days=days - 1)
+        return self.query_outage_dates(today - timedelta(days=days - 1), today)
+
+    def query_outage_dates(self, first_day, last_day):
         with self._lock:
             with self._connect() as conn:
                 cur = conn.execute(
                     "SELECT date, MAX(outage_minutes) AS outage_minutes FROM outage_daily "
                     "WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date",
-                    (first_day.isoformat(), today.isoformat()),
+                    (first_day.isoformat(), last_day.isoformat()),
                 )
                 return [{"date": day, "outage_minutes": minutes} for day, minutes in cur.fetchall()]
 
@@ -640,10 +573,17 @@ class ThermalDB:
         with self._lock:
             with self._connect() as conn:
                 cur = conn.execute(
-                    "SELECT month, outage_minutes, days FROM ("
-                    "SELECT substr(date, 1, 7) AS month, SUM(om) AS outage_minutes, COUNT(*) AS days FROM ("
-                    "SELECT date, MAX(outage_minutes) AS om FROM outage_daily WHERE date >= ? GROUP BY date"
-                    ") GROUP BY month ORDER BY month DESC LIMIT ?"
+                    "WITH daily AS ("
+                    "SELECT date, substr(date, 1, 7) AS month, MAX(outage_minutes) AS minutes "
+                    "FROM outage_daily WHERE date >= ? GROUP BY date"
+                    "), ranked AS ("
+                    "SELECT *, ROW_NUMBER() OVER (PARTITION BY month ORDER BY minutes, date) AS day_rank "
+                    "FROM daily"
+                    ") SELECT * FROM ("
+                    "SELECT month, SUM(minutes) AS outage_minutes, COUNT(*) AS days, "
+                    "MAX(CASE WHEN day_rank = 1 THEN date END) AS best_date, "
+                    "MIN(minutes) AS best_minutes "
+                    "FROM ranked GROUP BY month ORDER BY month DESC LIMIT ?"
                     ") ORDER BY month ASC",
                     (first_month, months)
                 )
@@ -654,57 +594,20 @@ class ThermalDB:
 thermal_db = ThermalDB(DB_PATH)
 
 
-
-MIN_KEEP_RECORDINGS = int(os.environ.get("THERMAL_MIN_KEEP_RECORDINGS", "3"))
-
-
-def cleanup_old_recordings():
-    """Auto-deletes oldest recordings/snapshots if disk usage exceeds configured threshold."""
-    with config_lock:
-        try:
-            threshold = float(config.get("auto_cleanup_disk_pct", 85.0))
-        except (TypeError, ValueError):
-            threshold = 85.0
-    usage = get_disk_usage(REC_DIR)
-    if not usage or usage["percent"] < threshold:
-        return
-    if not os.path.exists(REC_DIR):
-        return
-    with record_lock:
-        active_path = record_state["path"] if record_state["active"] else None
-    files = []
-    for f in os.listdir(REC_DIR):
-        if rec_file_type(f) is not None:
-            p = os.path.join(REC_DIR, f)
-            if os.path.abspath(p) == os.path.abspath(active_path or ""):
-                continue
-            try:
-                files.append((p, os.path.getmtime(p)))
-            except OSError:
-                pass
-    files.sort(key=lambda x: x[1])  # oldest first
-    deletable = files[:-MIN_KEEP_RECORDINGS] if MIN_KEEP_RECORDINGS > 0 else files
-    for filepath, _ in deletable:
-        try:
-            os.remove(filepath)
-            print(f"[AutoCleanup] Deleted old file: {filepath}")
-        except OSError:
-            pass
-        usage = get_disk_usage(REC_DIR)
-        if usage and usage["percent"] < threshold:
-            break
-
-
-def auto_cleanup_loop():
-    while True:
-        try:
-            cleanup_old_recordings()
-        except Exception as e:
-            print(f"[AutoCleanup Error] {e}")
-        time.sleep(300)
-
-
 _bme_db_last_write = 0.0
+
+
+def bme_history(hours):
+    since_ts = int(time.time()) - hours * 3600
+    # Aggregate longer ranges so the row limit cannot cut off recent readings.
+    if hours <= 48:
+        bucket_sec = 0
+        rows = thermal_db.query_bme280(since_ts=since_ts, limit=2000)
+    else:
+        bucket_sec = 3600 if hours <= 720 else 86400
+        rows = thermal_db.query_bme280_agg(since_ts=since_ts, bucket_sec=bucket_sec, limit=2000)
+    return {"ok": True, "hours": hours, "bucket_sec": bucket_sec, "step_sec": bucket_sec or BME_DB_INTERVAL,
+            "count": len(rows), "rows": rows}
 
 
 def bme_db_loop():
@@ -732,45 +635,6 @@ def bme_db_loop():
         time.sleep(30)
 
 
-def build_vf_chain(mode):
-    chain = [
-        f"select='gte(n,{DROP_FRAMES})'",
-        "setpts=N/FRAME_RATE/TB",
-        f"signalstats,metadata=mode=print:file={STATS_FIFO}",
-        "format=gray",
-    ]
-    if SCALE:
-        chain.append(f"scale={SCALE}")
-    extra = COLORMAPS.get(mode)
-    if extra == "negate":
-        chain.append("negate")
-    elif extra:
-        chain.append(extra)
-    return chain
-
-
-def build_ffmpeg_cmd(mode):
-    return [
-        "ffmpeg", "-loglevel", "error",
-        "-f", "v4l2", "-input_format", "yuyv422",
-        "-video_size", "640x512", "-framerate", "30",
-        "-i", DEVICE,
-        "-vf", ",".join(build_vf_chain(mode)),
-        "-r", str(CAPTURE_FPS),
-        "-f", "mjpeg", "-q:v", QUALITY,
-        "pipe:1",
-    ]
-
-
-# --- Outage Schedule & Reverse Geocoding (based on scripts/light_outage) ---
-#
-# Paid-API policy: the schedule is fetched ONCE per Kyiv calendar day per
-# (lat, lon, target) key and persisted to disk, so page reloads and service
-# restarts never trigger a fetch. A new fetch happens only when:
-#   - the date changed (first request after midnight),
-#   - lat/lon/target changed (different cache key),
-#   - the user pressed "Оновити" (force=1),
-#   - the previous fetch FAILED and OUTAGE_FAIL_RETRY_SEC has passed.
 OUTAGE_CACHE = {
     "timestamp": 0,
     "key": "",
@@ -1165,7 +1029,7 @@ def fetch_outage_data(lat, lon, custom_target="", force_refresh=False):
 
 
 PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Thermal cam</title>
+<html><head><meta charset="utf-8"><title>Raspberry Pi Zero</title>
 <style>
   body{margin:0;background:#0d0d0d;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#ccc;padding:16px}
   .grid{display:grid;grid-template-columns:1fr;gap:16px;max-width:1400px;margin:0 auto}
@@ -1176,20 +1040,10 @@ PAGE = """<!doctype html>
   .card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
   .card-header h3{margin:0}
 
-  img#stream{width:100%;max-width:800px;height:auto;display:block;margin:0 auto;image-rendering:pixelated;border-radius:6px;transition:opacity .3s;background:#000;min-height:200px}
-  .bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}
   button,.btn{padding:8px 16px;font-size:13px;font-weight:500;cursor:pointer;border-radius:6px;border:1px solid #333;background:#222;color:#ccc;transition:all .15s;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
   button:hover,.btn:hover{background:#2a2a2a;border-color:#444}
   button.active{outline:2px solid #4caf50;background:#2a3a2b;color:#fff}
-  button.rec{background:#c62828;color:#fff;border-color:#c62828}
-  button.cam-on{background:#2e7d32;color:#fff;border-color:#2e7d32}
-  button.cam-off{background:#d32f2f;color:#fff;border-color:#d32f2f}
-  .btn-danger{background:#b71c1c;color:#fff;border-color:#b71c1c;padding:4px 8px;font-size:11px}
   .btn-sm{padding:4px 8px;font-size:11px}
-
-  /* Alert Banner */
-  .alert-banner{display:none;background:rgba(244,67,54,.2);border:1px solid #f44336;color:#ff8a80;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-weight:600;font-size:13px;align-items:center;justify-content:space-between;animation:pulse 1s infinite alternate}
-  @keyframes pulse{from{box-shadow:0 0 4px rgba(244,67,54,.4)}to{box-shadow:0 0 14px rgba(244,67,54,.9)}}
 
   /* Status badges */
   .status-badge{font-size:12px;font-weight:600;padding:4px 10px;border-radius:12px;display:inline-flex;align-items:center;gap:5px;letter-spacing:.03em}
@@ -1203,17 +1057,8 @@ PAGE = """<!doctype html>
   .stat-val{font-size:14px;font-weight:600;color:#eee;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
   .stat-sub{font-size:11px;color:#aaa}
 
-  .temp-range{display:flex;gap:8px;margin-bottom:12px}
-  .temp-chip{flex:1;background:#222;border:1px solid #2e2e2e;border-radius:8px;padding:8px 10px;text-align:center}
-  .temp-chip .stat-label{display:block;margin-bottom:2px}
-  .temp-min{color:#4fc3f7}
-  .temp-avg{color:#ffb74d}
-  .temp-max{color:#ff5252}
-
   .progress-bar-bg{background:#333;height:5px;border-radius:3px;overflow:hidden;margin-top:5px}
   .progress-bar-fill{height:100%;background:#4caf50;transition:width .3s}
-
-  .warn-text{color:#ffb300}
 
   /* Outage widget styles */
   .outage-hero{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:8px;margin-bottom:14px;transition:all .3s ease;border:1px solid transparent}
@@ -1250,6 +1095,10 @@ PAGE = """<!doctype html>
   .outage-badge.passed{background:rgba(120,120,120,0.2);color:#888;border:1px solid rgba(120,120,120,0.3)}
 
   /* Form & Table styles */
+  .settings-panel{max-width:1400px;margin:0 auto 12px}
+  .settings-panel form{max-width:650px}
+  .settings-panel input{min-width:0}
+  .settings-panel button{margin-top:12px}
   .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .form-group{display:flex;flex-direction:column;gap:4px}
   .form-group label{font-size:11px;color:#aaa;text-transform:uppercase}
@@ -1316,29 +1165,43 @@ PAGE = """<!doctype html>
   .pin-tag.active-dev{background:#ffeb3b;color:#000;font-weight:bold;box-shadow:0 0 6px #ffeb3b}
   #pin-info-bar{margin-top:10px;background:rgba(0,0,0,0.4);border-radius:6px;padding:8px 10px;font-size:11.5px;min-height:22px;display:flex;align-items:center;justify-content:space-between;color:#e0e0e0}
 
-  .info-grid{display:grid;grid-template-columns:1fr;gap:16px;max-width:1000px;margin:0 auto}
-  @media(min-width:800px){.info-grid{grid-template-columns:1fr 1fr}}
-  .info-card{text-align:center;padding:20px}
+  .boot-history{margin-top:16px}
+  .boot-history summary{cursor:pointer}
+  .boot-history ul{padding:0;list-style:none;margin:8px 0}
+  .boot-history li{padding:6px 0;border-bottom:1px solid #333;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .outage-calendar{margin-top:16px}
+  .calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
+  .calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+  .calendar-day{display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:46px;border-radius:5px;font-size:12px;color:#f3f3f3}
+  .calendar-day small{font-size:10px}
+  .calendar-missing{background:#303943;color:#d4dae0}
+  .calendar-zero{background:#23463a}
+  .calendar-outage{background:rgba(183,70,55,var(--strength))}
+  .infographic-section{max-width:1000px;margin:0 auto 18px}
+  .infographic-section h2{font-size:15px;margin:0 0 9px;color:#eee}
+  .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+  .info-card{padding:12px 14px;border-top:2px solid var(--accent)}
+  .info-card.invasion{--accent:#64b5f6}
   .info-card.war{--accent:#ffd600}
-  .info-card.srv{--accent:#4caf50}
-  .ring-wrap{position:relative;width:220px;height:220px;margin:10px auto 16px}
-  .ring{width:100%;height:100%;transform:rotate(-90deg)}
-  .ring circle{fill:none;stroke-width:8;stroke-linecap:round}
-  .ring-bg{stroke:#2a2a2a}
-  .ring-fg{stroke:var(--accent);stroke-dasharray:339.29;stroke-dashoffset:339.29;transition:stroke-dashoffset 1s ease;filter:drop-shadow(0 0 4px var(--accent))}
-  .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-  .ring-num{font-size:46px;font-weight:800;color:var(--accent);font-family:ui-monospace,Consolas,monospace;line-height:1}
-  .ring-unit{font-size:13px;color:#888;text-transform:uppercase;letter-spacing:.1em;margin-top:4px}
-  .ymd{display:flex;gap:10px;justify-content:center}
-  .ymd div{flex:1;max-width:100px;background:#222;border:1px solid #2e2e2e;border-radius:8px;padding:8px}
-  .ymd b{display:block;font-size:22px;color:#fff;font-family:monospace}
-  .ymd span{font-size:10px;color:#888;text-transform:uppercase}
-  .info-sub{margin-top:12px;font-size:12px;color:#888}
-  .info-card h3{margin:0 0 8px;color:#eee;font-size:18px}
-  .info-card.war{background:linear-gradient(145deg,#242116,#181818 60%);border-color:rgba(255,214,0,.24)}
-  .info-card.srv{background:linear-gradient(145deg,#142219,#181818 60%);border-color:rgba(76,175,80,.24)}
-  @media(max-width:600px){.nav-tabs{overflow-x:auto}.nav-tab-btn{white-space:nowrap;padding:9px 12px}.ring-wrap{width:180px;height:180px}.ring-num{font-size:38px}}
+  .info-card.srv{--accent:#81c784}
+  .info-card.birthday{--accent:#ce93d8;max-width:590px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px 20px}
+  .info-card h3{margin:0 0 6px;color:#eee;font-size:13px;line-height:1.35}
+  .counter-total{display:flex;align-items:baseline;gap:6px;color:#aeaeae;font-size:12px}
+  .counter-total strong{font-size:clamp(24px,4vw,32px);font-variant-numeric:tabular-nums;color:var(--accent);line-height:1.1}
+  .ymd{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:#aeaeae;font-size:12px}
+  .ymd b{margin-right:3px;color:#eee;font-variant-numeric:tabular-nums}
+  .info-sub{margin:5px 0 0;font-size:12px;color:#aaa}
+  @media(max-width:600px){.nav-tabs{overflow-x:auto}.nav-tab-btn{white-space:nowrap;padding:9px 12px}}
 
+  body.bme-only .nav-tabs,
+  body.bme-only #tab-weather,
+  body.bme-only #tab-days,
+  body.bme-only .settings-panel,
+  body.bme-only .host-column{display:none}
+  body.bme-only #tab-main .grid{grid-template-columns:minmax(0,1fr);max-width:1000px;margin:auto}
+  body:not(.bme-moved) .bme-moved-note,
+  body.bme-moved .bme-column{display:none}
+  body.bme-moved #tab-main .grid{grid-template-columns:minmax(0,1fr)}
   /* BME280 charts (inside card) */
   .chart-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
   .chart-ranges{display:flex;flex-wrap:wrap;gap:6px}
@@ -1363,138 +1226,24 @@ PAGE = """<!doctype html>
   <!-- Tab Navigation Bar -->
   <div class="nav-tabs">
     <button id="tab-btn-main" class="nav-tab-btn active" onclick="switchTab('main')">
-      📹 Головна панель & Камера
+      Головна панель
     </button>
     <button id="tab-btn-weather" class="nav-tab-btn" onclick="switchTab('weather')">
       ⚡ Відключення світла & Сервіси
     </button>
     <button id="tab-btn-days" class="nav-tab-btn" onclick="switchTab('days')">
-      📅 Дні війни та служби
+      📊 Інфографіка
+    </button>
+    <button id="tab-btn-settings" class="nav-tab-btn" onclick="switchTab('settings')">
+      Налаштування
     </button>
   </div>
 
-  <!-- Вкладка 1: Головна панель (Камера, Пін-аут, Система, Налаштування) -->
+  <!-- Вкладка 1: Головна панель -->
   <div id="tab-main" class="tab-page active">
     <div class="grid">
-
-      <!-- Стовпчик 1: Stream + Camera Status + Галерея + Налаштування -->
-      <div class="col">
-        <div class="card">
-          <div class="card-header">
-            <h3>Thermal Stream & Camera Status</h3>
-            <div id="status-badge" class="status-badge warn">⏸ PAUSED</div>
-          </div>
-          <div id="alertBanner" class="alert-banner">
-            <span>⚠️ ПОПЕРЕДЖЕННЯ: Перевищено поріг температури!</span>
-            <button class="btn-sm" onclick="muteAudioAlert()">🔕 Mute</button>
-          </div>
-          <div class="bar">
-            <button id="camBtn" class="cam-off" onclick="toggleCamera()">▶ Start Camera</button>
-            <button onclick="snapshot()">📷 Snapshot</button>
-            <button onclick="toggleFullscreen()">⛶ Fullscreen</button>
-            <button id="recBtn" onclick="toggleRecord()">⏺ Record</button>
-          </div>
-          <div class="bar" id="modes">
-            <button data-mode="gray" onclick="setMode('gray')">Gray</button>
-            <button data-mode="blackhot" onclick="setMode('blackhot')">Blackhot</button>
-            <button data-mode="ironbow" onclick="setMode('ironbow')">Ironbow</button>
-            <button data-mode="rainbow" onclick="setMode('rainbow')">Rainbow</button>
-          </div>
-          <img id="stream" style="opacity:0.3">
-
-          <div class="temp-range" style="margin-top:14px">
-            <div class="temp-chip">
-              <span class="stat-label">Min Temp</span>
-              <span id="temp-min" class="stat-val temp-min">-</span>
-            </div>
-            <div class="temp-chip">
-              <span class="stat-label">Avg Temp</span>
-              <span id="temp-avg" class="stat-val temp-avg">-</span>
-            </div>
-            <div class="temp-chip">
-              <span class="stat-label">Max Temp</span>
-              <span id="temp-max" class="stat-val temp-max">-</span>
-            </div>
-          </div>
-
-          <div class="stats-grid">
-            <div class="stat-box">
-              <span class="stat-label">Capture FPS</span>
-              <span id="cam-fps" class="stat-val">-</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Stream FPS</span>
-              <span id="cam-stream-fps" class="stat-val">-</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Frames</span>
-              <span id="cam-frames" class="stat-val">-</span>
-            </div>
-          </div>
-          <div id="cam-extra" style="margin-top:10px;font-size:12px;color:#aaa;display:flex;gap:12px"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <h3>Галерея Записів</h3>
-            <button class="btn-sm" onclick="loadRecordings()">🔄 Оновити</button>
-          </div>
-          <div class="table-wrap">
-            <table class="rec-table">
-              <thead>
-                <tr>
-                  <th>Файл</th>
-                  <th>Розмір</th>
-                  <th>Час</th>
-                  <th>Дії</th>
-                </tr>
-              </thead>
-              <tbody id="recTableBody">
-                <tr><td colspan="4" style="text-align:center;color:#666">Завантаження...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <h3>Пороги Тривоги та Координати</h3>
-            <button class="btn-sm" onclick="saveSettings()">💾 Зберегти</button>
-          </div>
-          <form id="settingsForm" onsubmit="event.preventDefault(); saveSettings();">
-            <div class="form-grid">
-              <div class="form-group">
-                <label>Alert Max Temp (°C/Y)</label>
-                <input type="number" step="0.5" id="cfg-alert-max" placeholder="70">
-              </div>
-              <div class="form-group">
-                <label>Auto-cleanup Disk %</label>
-                <input type="number" step="1" id="cfg-cleanup-pct" placeholder="85">
-              </div>
-              <div class="form-group">
-                <label>Широта (Lat) локації</label>
-                <input type="number" step="0.001" id="cfg-weather-lat" placeholder="51.520">
-              </div>
-              <div class="form-group">
-                <label>Довгота (Lon) локації</label>
-                <input type="number" step="0.001" id="cfg-weather-lon" placeholder="30.744">
-              </div>
-              <div class="form-group" style="grid-column: span 2">
-                <label>Адреса / URL відключень (опційно, інакше авто за координатами)</label>
-                <input type="text" id="cfg-outage-target" placeholder="Автоматично за координатами або адреса">
-              </div>
-              <div class="form-group" style="grid-column: span 2">
-                <label>Дата початку служби</label>
-                <input type="date" id="cfg-service-start">
-              </div>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <!-- Стовпчик 2: Host System + Interactive Pinout -->
-      <div class="col">
-        <div class="card">
+      <div class="col bme-column">
+        <div class="card" id="bme-card">
           <div class="card-header">
             <h3>BME280 • Датчик довкілля</h3>
             <span id="bme-status" class="status-badge warn">⌛ Очікування</span>
@@ -1539,6 +1288,8 @@ PAGE = """<!doctype html>
           </div>
         </div>
 
+      </div>
+      <div class="col host-column">
         <div class="card">
           <div class="card-header">
             <h3>Host System</h3>
@@ -1582,6 +1333,12 @@ PAGE = """<!doctype html>
             </div>
           </div>
 
+          <details class="boot-history" id="boot-history" ontoggle="loadBootHistory()">
+            <summary>Історія запусків Pi Zero</summary>
+            <p class="stat-sub" id="boot-history-status" role="status"></p>
+            <ul id="boot-history-rows"></ul>
+          </details>
+
           <!-- 40-pin Interactive Pinout -->
           <div class="pinout-container">
             <div class="pinout-header">
@@ -1596,6 +1353,7 @@ PAGE = """<!doctype html>
               </div>
             </div>
 
+            <p class="bme-moved-note stat-sub">BME280 перенесено на макетку Raspberry Pi 5 (SPI1).</p>
             <div class="pinout-board" id="pinout-board">
               <!-- Rendered by JavaScript -->
             </div>
@@ -1718,6 +1476,20 @@ PAGE = """<!doctype html>
             <div id="om-note" class="stat-sub" style="margin-top:8px">Завантаження...</div>
           </div>
 
+          <section class="outage-timeline-section outage-calendar">
+            <h3>Календар відключень</h3>
+            <div class="calendar-toolbar">
+              <button type="button" class="btn-sm" aria-label="Попередній місяць" onclick="loadOutageCalendar(-1)">‹</button>
+              <strong id="calendar-month"></strong>
+              <button type="button" class="btn-sm" aria-label="Наступний місяць" onclick="loadOutageCalendar(1)">›</button>
+            </div>
+            <div class="calendar-grid">
+              <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span>
+            </div>
+            <div class="calendar-grid" id="calendar-days"></div>
+            <p class="stat-sub" id="calendar-status" role="status"></p>
+          </section>
+
           <!-- Detailed Periods Table -->
           <div style="margin-top:16px">
             <div style="font-size:12px;font-weight:600;color:#bbb;margin-bottom:8px">Заплановані періоди відключень:</div>
@@ -1815,105 +1587,214 @@ PAGE = """<!doctype html>
   <div id="chart-tip"></div>
 
   <div id="tab-days" class="tab-page">
-    <div class="info-grid">
-      <div class="card info-card war">
-        <h3>🇺🇦 Повномасштабна війна</h3>
-        <div class="ring-wrap">
-          <svg viewBox="0 0 120 120" class="ring">
-            <circle class="ring-bg" cx="60" cy="60" r="54"/>
-            <circle class="ring-fg" id="war-ring" cx="60" cy="60" r="54"/>
-          </svg>
-          <div class="ring-center">
-            <div class="ring-num" id="war-days">-</div>
-            <div class="ring-unit">днів</div>
+    <section class="infographic-section" aria-labelledby="military-title">
+      <h2 id="military-title">Military</h2>
+      <div class="info-grid">
+        <div class="card info-card invasion">
+          <h3>🇺🇦 Початок російсько-української війни</h3>
+          <div class="counter-total"><strong id="invasion-days">—</strong><span>днів</span></div>
+          <div class="ymd">
+            <div><b id="invasion-y">-</b><span>років</span></div>
+            <div><b id="invasion-m">-</b><span>місяців</span></div>
+            <div><b id="invasion-d">-</b><span>днів</span></div>
           </div>
+          <div class="info-sub" id="invasion-sub">-</div>
         </div>
-        <div class="ymd">
-          <div><b id="war-y">-</b><span>років</span></div>
-          <div><b id="war-m">-</b><span>місяців</span></div>
-          <div><b id="war-d">-</b><span>днів</span></div>
-        </div>
-        <div class="info-sub" id="war-sub">-</div>
-      </div>
 
-      <div class="card info-card srv">
-        <h3>🪖 Моя служба</h3>
-        <div class="ring-wrap">
-          <svg viewBox="0 0 120 120" class="ring">
-            <circle class="ring-bg" cx="60" cy="60" r="54"/>
-            <circle class="ring-fg" id="srv-ring" cx="60" cy="60" r="54"/>
-          </svg>
-          <div class="ring-center">
-            <div class="ring-num" id="srv-days">-</div>
-            <div class="ring-unit">днів</div>
+        <div class="card info-card war">
+          <h3>🇺🇦 Повномасштабна війна</h3>
+          <div class="counter-total"><strong id="war-days">—</strong><span>днів</span></div>
+          <div class="ymd">
+            <div><b id="war-y">-</b><span>років</span></div>
+            <div><b id="war-m">-</b><span>місяців</span></div>
+            <div><b id="war-d">-</b><span>днів</span></div>
           </div>
+          <div class="info-sub" id="war-sub">-</div>
         </div>
-        <div class="ymd">
-          <div><b id="srv-y">-</b><span>років</span></div>
-          <div><b id="srv-m">-</b><span>місяців</span></div>
-          <div><b id="srv-d">-</b><span>днів</span></div>
+
+        <div class="card info-card srv">
+          <h3>🪖 Моя служба</h3>
+          <div class="counter-total"><strong id="srv-days">—</strong><span>днів</span></div>
+          <div class="ymd">
+            <div><b id="srv-y">-</b><span>років</span></div>
+            <div><b id="srv-m">-</b><span>місяців</span></div>
+            <div><b id="srv-d">-</b><span>днів</span></div>
+          </div>
+          <div class="info-sub" id="srv-sub">-</div>
         </div>
-        <div class="info-sub" id="srv-sub">-</div>
       </div>
-    </div>
+    </section>
+    <section class="infographic-section" aria-labelledby="birthday-title">
+      <h2 id="birthday-title">День народження</h2>
+      <div class="card info-card birthday">
+        <div>
+          <h3>Вік</h3>
+          <div class="counter-total"><strong id="birthday-days">—</strong><span>днів</span></div>
+          <div class="ymd">
+            <div><b id="birthday-y">-</b><span>років</span></div>
+            <div><b id="birthday-m">-</b><span>місяців</span></div>
+            <div><b id="birthday-d">-</b><span>днів</span></div>
+          </div>
+          <div class="info-sub" id="birthday-sub">-</div>
+        </div>
+        <div>
+          <h3>До дня народження</h3>
+          <div class="counter-total"><strong id="birthday-until">—</strong><span>днів</span></div>
+          <p class="info-sub" id="birthday-next-date"></p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="tab-settings" class="tab-page settings-panel">
+    <form class="card" id="settingsForm" onsubmit="event.preventDefault(); saveSettings();">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="cfg-weather-lat">Широта (Lat) локації</label>
+          <input type="number" step="any" id="cfg-weather-lat" placeholder="51.520">
+        </div>
+        <div class="form-group">
+          <label for="cfg-weather-lon">Довгота (Lon) локації</label>
+          <input type="number" step="any" id="cfg-weather-lon" placeholder="30.744">
+        </div>
+        <div class="form-group" style="grid-column: span 2">
+          <label for="cfg-outage-target">Адреса / URL відключень (опційно, інакше авто за координатами)</label>
+          <input type="text" id="cfg-outage-target" placeholder="Автоматично за координатами або адреса">
+        </div>
+        <div class="form-group" style="grid-column: span 2">
+          <label for="cfg-service-start">Дата початку служби</label>
+          <input type="date" id="cfg-service-start">
+        </div>
+        <div class="form-group" style="grid-column: span 2">
+          <label for="cfg-birthday">Дата народження</label>
+          <input type="date" id="cfg-birthday">
+        </div>
+      </div>
+      <button class="btn-sm" type="submit">Зберегти</button>
+    </form>
   </div>
 
 <script>
-let recording = false;
-let cameraEnabled = false;
-let streamActive = false;
-let audioMuted = false;
-let audioCtx = null;
 let healthRequestInFlight = false;
 
 function switchTab(tabName){
-  const tabMain = document.getElementById('tab-main');
-  const tabWeather = document.getElementById('tab-weather');
-  const tabDays = document.getElementById('tab-days');
-  const btnMain = document.getElementById('tab-btn-main');
-  const btnWeather = document.getElementById('tab-btn-weather');
-  const btnDays = document.getElementById('tab-btn-days');
-  [tabMain, tabWeather, tabDays].forEach(el => el.classList.remove('active'));
-  [btnMain, btnWeather, btnDays].forEach(el => el.classList.remove('active'));
-  if(tabName === 'weather' || tabName === 'outage'){
-    tabWeather.classList.add('active');
-    btnWeather.classList.add('active');
+  if(tabName === 'outage') tabName = 'weather';
+  if(!document.getElementById('tab-' + tabName)) tabName = 'main';
+  document.querySelectorAll('.tab-page, .nav-tab-btn').forEach(el => {
+    el.classList.toggle('active', el.id === 'tab-' + tabName || el.id === 'tab-btn-' + tabName);
+  });
+  if(tabName === 'weather'){
     loadOutage();
     loadOutageMonthly();
+    loadOutageCalendar();
   } else if(tabName === 'days'){
-    tabDays.classList.add('active');
-    btnDays.classList.add('active');
     updateDayCounters();
-  } else {
-    tabMain.classList.add('active');
-    btnMain.classList.add('active');
+  } else if(tabName === 'main'){
     loadCharts();
   }
 }
 
-function calendarDuration(start, end){
-  let years = end.getUTCFullYear() - start.getUTCFullYear();
-  let months = end.getUTCMonth() - start.getUTCMonth();
-  let days = end.getUTCDate() - start.getUTCDate();
-  if(days < 0){
-    months--;
-    days += new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)).getUTCDate();
+const kyivDateTime = new Intl.DateTimeFormat('uk-UA', {dateStyle:'short', timeStyle:'short', timeZone:'Europe/Kyiv'});
+
+async function loadBootHistory(){
+  if(!document.getElementById('boot-history').open) return;
+  const status = document.getElementById('boot-history-status');
+  const list = document.getElementById('boot-history-rows');
+  status.textContent = 'Завантаження…';
+  try{
+    const response = await fetch('/api/boots');
+    if(!response.ok) throw new Error();
+    const data = await response.json();
+    list.replaceChildren(...data.rows.map(boot => {
+      const row = document.createElement('li');
+      const started = document.createElement('time');
+      const when = new Date(boot.started * 1000);
+      started.dateTime = when.toISOString();
+      started.textContent = kyivDateTime.format(when);
+      const duration = document.createElement('span');
+      duration.textContent = (boot.current ? 'Поточний · ' : '') + boot.duration;
+      row.append(started, duration);
+      return row;
+    }));
+    status.textContent = data.journal_available
+      ? 'Для попередніх запусків показано час між першим і останнім записами журналу.'
+      : 'Журнал попередніх запусків недоступний.';
+  }catch{
+    list.replaceChildren();
+    status.textContent = 'Не вдалося завантажити історію запусків.';
   }
-  if(months < 0){ years--; months += 12; }
-  return {years, months, days};
 }
 
-function updateDayWidget(prefix, startDate){
+let outageCalendarMonth;
+let outageCalendarRequest = 0;
+
+async function loadOutageCalendar(offset=0){
+  if(!outageCalendarMonth){
+    const parts = new Intl.DateTimeFormat('en', {year:'numeric', month:'numeric', timeZone:'Europe/Kyiv'})
+      .formatToParts(new Date());
+    const year = Number(parts.find(part => part.type === 'year').value);
+    const month = Number(parts.find(part => part.type === 'month').value);
+    outageCalendarMonth = new Date(Date.UTC(year, month - 1, 1));
+  }
+  const month = outageCalendarMonth;
+  month.setUTCMonth(month.getUTCMonth() + offset);
+  const key = month.toISOString().slice(0, 7);
+  const request = ++outageCalendarRequest;
+  const grid = document.getElementById('calendar-days');
+  const status = document.getElementById('calendar-status');
+  document.getElementById('calendar-month').textContent =
+    month.toLocaleDateString('uk-UA', {year:'numeric', month:'long', timeZone:'UTC'});
+  grid.replaceChildren();
+  status.textContent = 'Завантаження…';
+  try{
+    const response = await fetch('/api/db/outage_calendar?month=' + encodeURIComponent(key));
+    if(!response.ok) throw new Error();
+    const data = await response.json();
+    if(request !== outageCalendarRequest) return;
+    const recorded = new Map(data.rows.map(row => [Number(row.date.slice(-2)), row.outage_minutes]));
+    const days = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0)).getUTCDate();
+    const startColumn = (month.getUTCDay() + 6) % 7 + 1;
+    for(let day = 1; day <= days; day++){
+      const cell = document.createElement('div');
+      const label = document.createElement('span');
+      const value = document.createElement('small');
+      const minutes = recorded.get(day);
+      label.textContent = day;
+      value.textContent = minutes === undefined ? '—'
+        : minutes % 60 ? Math.floor(minutes / 60) + 'г ' + minutes % 60 + 'хв' : minutes / 60 + ' год';
+      cell.className = 'calendar-day ' + (minutes === undefined ? 'calendar-missing' : minutes === 0 ? 'calendar-zero' : 'calendar-outage');
+      if(minutes > 0) cell.style.setProperty('--strength', Math.min(.9, .25 + minutes / 2160));
+      if(day === 1) cell.style.gridColumnStart = startColumn;
+      cell.title = minutes === undefined ? 'Даних немає' : minutes + ' хв запланованих відключень';
+      cell.append(label, value);
+      grid.append(cell);
+    }
+    status.textContent = 'Заплановані відключення · зелений: 0 год · сірий: немає даних';
+  }catch{
+    if(request === outageCalendarRequest) status.textContent = 'Не вдалося завантажити календар.';
+  }
+}
+
+function calendarDuration(start, end){
+  let months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
+  const anniversary = offset => {
+    const year = start.getUTCFullYear();
+    const month = start.getUTCMonth() + offset;
+    const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, month, Math.min(start.getUTCDate(), days)));
+  };
+  if(anniversary(months) > end) months--;
+  return {years: Math.floor(months / 12), months: months % 12, days: (end - anniversary(months)) / 86400000};
+}
+
+function updateDayWidget(prefix, startDate, today, emptyHint=''){
   const start = new Date(`${startDate}T00:00:00Z`);
-  const now = new Date();
-  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
   if(!startDate || Number.isNaN(start.getTime()) || start > today){
     document.getElementById(`${prefix}-days`).textContent = '—';
     document.getElementById(`${prefix}-y`).textContent = '—';
     document.getElementById(`${prefix}-m`).textContent = '—';
     document.getElementById(`${prefix}-d`).textContent = '—';
-    document.getElementById(`${prefix}-sub`).textContent = startDate ? 'Дата початку ще не настала' : 'Вкажіть дату початку служби в налаштуваннях';
-    document.getElementById(`${prefix}-ring`).style.strokeDashoffset = '339.29';
+    document.getElementById(`${prefix}-sub`).textContent = startDate ? 'Дата ще не настала' : emptyHint;
     return;
   }
   const days = Math.floor((today - start) / 86400000);
@@ -1923,120 +1804,38 @@ function updateDayWidget(prefix, startDate){
   document.getElementById(`${prefix}-m`).textContent = duration.months;
   document.getElementById(`${prefix}-d`).textContent = duration.days;
   document.getElementById(`${prefix}-sub`).textContent = `Від ${start.toLocaleDateString('uk-UA', {timeZone:'UTC'})}`;
-  document.getElementById(`${prefix}-ring`).style.strokeDashoffset = String(339.29 * (1 - (days % 365.2425) / 365.2425));
+}
+
+function nextBirthday(birthday, today){
+  const birth = new Date(`${birthday}T00:00:00Z`);
+  if(!Number.isFinite(birth.getTime()) || birth > today) return null;
+  const month = birth.getUTCMonth();
+  const anniversary = year => {
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, month, Math.min(birth.getUTCDate(), lastDay)));
+  };
+  const year = today.getUTCFullYear();
+  const thisYear = anniversary(year);
+  return thisYear >= today ? thisYear : anniversary(year + 1);
 }
 
 function updateDayCounters(){
-  updateDayWidget('war', '2022-02-24');
-  updateDayWidget('srv', document.getElementById('cfg-service-start')?.value || '');
+  const parts = new Intl.DateTimeFormat('en', {year:'numeric', month:'numeric', day:'numeric', timeZone:'Europe/Kyiv'})
+    .formatToParts(new Date());
+  const part = type => Number(parts.find(item => item.type === type).value);
+  const today = new Date(Date.UTC(part('year'), part('month') - 1, part('day')));
+  const birthday = document.getElementById('cfg-birthday').value;
+  updateDayWidget('invasion', '2014-02-19', today);
+  updateDayWidget('war', '2022-02-24', today);
+  updateDayWidget('srv', document.getElementById('cfg-service-start').value, today, 'Вкажіть дату початку служби в налаштуваннях');
+  updateDayWidget('birthday', birthday, today, 'Вкажіть дату народження в налаштуваннях');
+  const next = nextBirthday(birthday, today);
+  const daysUntil = next === null ? null : (next - today) / 86400000;
+  document.getElementById('birthday-until').textContent = daysUntil === null ? '—' : daysUntil.toLocaleString('uk-UA');
+  document.getElementById('birthday-next-date').textContent = daysUntil === 0 ? 'Сьогодні!'
+    : next === null ? '' : next.toLocaleDateString('uk-UA', {dateStyle:'long', timeZone:'UTC'});
 }
 
-function playAlertSound(){
-  if(audioMuted) return;
-  try{
-    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if(audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.2);
-  }catch(e){}
-}
-function muteAudioAlert(){ audioMuted = true; }
-
-function syncStreamImg(){
-  const img = document.getElementById('stream');
-  if(!img) return;
-  if(cameraEnabled){
-    if(!streamActive){
-      img.src = '/stream?_=' + Date.now();
-      streamActive = true;
-    }
-    img.style.opacity = '1';
-  }else{
-    img.style.opacity = '0.3';
-    streamActive = false;
-    img.removeAttribute('src');
-  }
-}
-
-async function toggleCamera(){
-  const endpoint = cameraEnabled ? '/camera/off' : '/camera/on';
-  try{
-    const r = await fetch(endpoint);
-    const j = await r.json();
-    cameraEnabled = j.camera_enabled;
-    updateCamBtn();
-    syncStreamImg();
-  }catch(e){}
-}
-function updateCamBtn(){
-  const b = document.getElementById('camBtn');
-  if(!b) return;
-  if(cameraEnabled){
-    b.className = 'cam-on';
-    b.textContent = '⏸ Stop Camera';
-  }else{
-    b.className = 'cam-off';
-    b.textContent = '▶ Start Camera';
-  }
-}
-
-async function snapshot(){
-  try{
-    const r = await fetch('/snapshot?_=' + Date.now());
-    if(!r.ok) return;
-    const blob = await r.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'thermal_' + Date.now() + '.jpg';
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-    loadRecordings();
-  }catch(e){}
-}
-function toggleFullscreen(){
-  const el=document.getElementById('stream');
-  if(!document.fullscreenElement){el.requestFullscreen();}
-  else{document.exitFullscreen();}
-}
-function markActive(mode){
-  document.querySelectorAll('#modes button').forEach(b=>{
-    b.classList.toggle('active', b.dataset.mode === mode);
-  });
-}
-async function setMode(mode){
-  try{
-    const r = await fetch('/mode?name=' + mode);
-    const j = await r.json();
-    markActive(j.mode);
-    if(cameraEnabled){
-      streamActive = false;
-      syncStreamImg();
-    }
-  }catch(e){}
-}
-async function toggleRecord(){
-  const endpoint = recording ? '/record/stop' : '/record/start';
-  try{
-    const r = await fetch(endpoint);
-    const j = await r.json();
-    recording = j.active;
-    updateRecBtn();
-    loadRecordings();
-  }catch(e){}
-}
-function updateRecBtn(){
-  const b = document.getElementById('recBtn');
-  b.classList.toggle('rec', recording);
-  b.textContent = recording ? '⏹ Stop recording' : '⏺ Record';
-}
 function pad(n){return n.toString().padStart(2,'0');}
 function tickClock(){
   const d = new Date();
@@ -2380,6 +2179,7 @@ function redrawCharts(){
 }
 
 async function loadCharts(){
+  if(document.body.classList.contains('bme-moved')) return;
   if(chartsLoading) return;
   chartsLoading = true;
   try{
@@ -2466,6 +2266,9 @@ async function loadOutageMonthly(){
     });
     const maxH = Math.max(...items.map(i => i.hours), 1);
     const worst = items.reduce((a, b) => (b.hours > a.hours ? b : a), items[0]);
+    const best = items.reduce((a, b) => (b.hours < a.hours ? b : a), items[0]);
+    const bestMinutes = Math.round(best.hours * 60);
+    const bestDuration = `${Math.floor(bestMinutes / 60)} год ${bestMinutes % 60} хв`;
     const totalH = items.reduce((a, i) => a + i.hours, 0);
     const totalD = items.reduce((a, i) => a + i.days, 0);
     const totalMin = totalH * 60;
@@ -2486,6 +2289,11 @@ async function loadOutageMonthly(){
         <span class="stat-label">${daily ? 'Найгірший день' : 'Найгірший місяць'}</span>
         <span class="stat-val" style="font-size:15px;color:#ffa726">${worst.full}</span>
         <span class="stat-sub">${worst.hours.toFixed(0)} год${worst.partial ? ' (неповний)' : ''}</span>
+      </div>
+      <div class="outage-metric-card">
+        <span class="stat-label">${daily ? 'Найкращий день' : 'Найкращий місяць'}</span>
+        <span class="stat-val" style="font-size:15px;color:#81c784">${best.full}</span>
+        <span class="stat-sub">${bestDuration} без світла${best.partial ? ' (неповний)' : ''}</span>
       </div>`;
 
     barsEl.innerHTML = items.map(i => {
@@ -2516,64 +2324,34 @@ async function loadSettings(){
   try{
     const r = await fetch('/settings');
     const c = await r.json();
-    document.getElementById('cfg-alert-max').value = c.alert_max_temp ?? 70;
-    document.getElementById('cfg-cleanup-pct').value = c.auto_cleanup_disk_pct ?? 85;
     document.getElementById('cfg-weather-lat').value = c.weather_lat ?? 51.520;
     document.getElementById('cfg-weather-lon').value = c.weather_lon ?? 30.744;
     const tgt = document.getElementById('cfg-outage-target');
     if(tgt) tgt.value = c.outage_target ?? '';
     const serviceStart = document.getElementById('cfg-service-start');
     if(serviceStart) serviceStart.value = c.service_start ?? '';
+    document.getElementById('cfg-birthday').value = c.birthday ?? '';
     updateDayCounters();
   }catch(e){}
 }
 async function saveSettings(){
-  const alertMax = document.getElementById('cfg-alert-max').value;
-  const cleanupPct = document.getElementById('cfg-cleanup-pct').value;
   const weatherLat = document.getElementById('cfg-weather-lat').value;
   const weatherLon = document.getElementById('cfg-weather-lon').value;
   const outageTarget = document.getElementById('cfg-outage-target') ? document.getElementById('cfg-outage-target').value : '';
   const serviceStart = document.getElementById('cfg-service-start') ? document.getElementById('cfg-service-start').value : '';
+  const birthday = document.getElementById('cfg-birthday').value;
   try{
-    const url = `/settings/update?alert_max=${encodeURIComponent(alertMax)}&cleanup_pct=${encodeURIComponent(cleanupPct)}&weather_lat=${encodeURIComponent(weatherLat)}&weather_lon=${encodeURIComponent(weatherLon)}&outage_target=${encodeURIComponent(outageTarget)}&service_start=${encodeURIComponent(serviceStart)}`;
+    const url = `/settings/update?weather_lat=${encodeURIComponent(weatherLat)}&weather_lon=${encodeURIComponent(weatherLon)}&outage_target=${encodeURIComponent(outageTarget)}&service_start=${encodeURIComponent(serviceStart)}&birthday=${encodeURIComponent(birthday)}`;
     const r = await fetch(url);
     const j = await r.json();
     if(j.ok){
       alert('Налаштування збережено!');
       updateDayCounters();
       loadOutage(true);
+    } else {
+      alert(j.error || 'Помилка збереження');
     }
   }catch(e){ alert('Помилка збереження'); }
-}
-
-async function loadRecordings(){
-  try{
-    const r = await fetch('/recordings');
-    const list = await r.json();
-    const tbody = document.getElementById('recTableBody');
-    if(!list || list.length === 0){
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#666">Немає записів</td></tr>';
-      return;
-    }
-    tbody.innerHTML = list.map(item => `
-      <tr>
-        <td style="font-family:monospace">${item.type === 'photo' ? '📷' : '🎬'} ${item.name}</td>
-        <td>${item.size_mb} MB</td>
-        <td style="color:#aaa">${item.mtime}</td>
-        <td>
-          <a class="btn btn-sm" href="/recordings/download?name=${encodeURIComponent(item.name)}">⬇</a>
-          <button class="btn-danger btn-sm" onclick="deleteRec('${item.name}')">🗑</button>
-        </td>
-      </tr>
-    `).join('');
-  }catch(e){}
-}
-async function deleteRec(name){
-  if(!confirm(`Видалити ${name}?`)) return;
-  try{
-    await fetch(`/recordings/delete?name=${encodeURIComponent(name)}`);
-    loadRecordings();
-  }catch(e){}
 }
 
 async function sysReboot(){
@@ -2598,54 +2376,6 @@ async function pollHealth(){
     const r = await fetch('/health');
     if(!r.ok) throw new Error('HTTP ' + r.status);
     const h = await r.json();
-    if(h.mode) markActive(h.mode);
-    recording = h.recording ? h.recording.active : false;
-    updateRecBtn();
-    if(h.camera_enabled !== undefined && h.camera_enabled !== cameraEnabled){
-      cameraEnabled = h.camera_enabled;
-      updateCamBtn();
-      syncStreamImg();
-    }
-    const badge = document.getElementById('status-badge');
-    if(badge){
-      if(!h.camera_enabled){
-        badge.className = 'status-badge warn';
-        badge.textContent = '⏸ PAUSED';
-      }else if(h.stalled){
-        badge.className = 'status-badge bad';
-        badge.textContent = '⚠ STALLED';
-      }else{
-        badge.className = 'status-badge ok';
-        badge.textContent = '● LIVE';
-      }
-    }
-
-    if(document.getElementById('cam-fps')) document.getElementById('cam-fps').textContent = h.camera_enabled ? (h.fps ?? '0') : '0';
-    if(document.getElementById('cam-stream-fps')) document.getElementById('cam-stream-fps').textContent = h.camera_enabled ? (h.stream_fps ?? '0') : '0';
-    if(document.getElementById('cam-frames')) document.getElementById('cam-frames').textContent = h.frame_count ?? '0';
-
-    let extraTxt = `Restarts: ${h.restarts ?? 0}`;
-    if(h.age_sec != null && h.camera_enabled) extraTxt += ` • Latency: ${h.age_sec}s`;
-    if(h.recording && h.recording.active) extraTxt += ` • <span class="warn-text">⏺ REC ${h.recording.frames}f</span>`;
-    if(document.getElementById('cam-extra')) document.getElementById('cam-extra').innerHTML = extraTxt;
-
-    const t = h.temp || {};
-    const unit = t.calibrated ? '°C' : 'Y';
-    if(document.getElementById('temp-min')) document.getElementById('temp-min').textContent = t.min != null ? `${t.min}${unit}` : '-';
-    if(document.getElementById('temp-avg')) document.getElementById('temp-avg').textContent = t.avg != null ? `${t.avg}${unit}` : '-';
-    if(document.getElementById('temp-max')) document.getElementById('temp-max').textContent = t.max != null ? `${t.max}${unit}` : '-';
-
-    // Thermal alert trigger
-    const alertBanner = document.getElementById('alertBanner');
-    if(alertBanner){
-      if(h.alert){
-        alertBanner.style.display = 'flex';
-        playAlertSound();
-      }else{
-        alertBanner.style.display = 'none';
-      }
-    }
-
     const bme = h.bme280 || {};
     const bmeStatus = document.getElementById('bme-status');
     const bmeTemp = document.getElementById('bme-temperature');
@@ -2653,7 +2383,7 @@ async function pollHealth(){
     const bmePressure = document.getElementById('bme-pressure');
     const bmeSummary = document.getElementById('bme-summary');
     if(bme.available){
-      if(bmeStatus){ bmeStatus.className = 'status-badge ok'; bmeStatus.textContent = '● SPI0 / CE0'; }
+      if(bmeStatus){ bmeStatus.className = 'status-badge ok'; bmeStatus.textContent = '● Підключено'; }
       if(bmeTemp) bmeTemp.textContent = `${bme.temperature} °C`;
       if(bmeHumidity) bmeHumidity.textContent = `${bme.humidity} %`;
       if(bmePressure) bmePressure.textContent = `${bme.pressure} hPa`;
@@ -2860,6 +2590,15 @@ function showPinInfo(pinNum){
   infoEl.innerHTML = txt;
 }
 
+if (document.body.classList.contains('bme-moved')) {
+  PINOUT_DEFS.forEach(pin => {
+    if (pin.device && pin.device.includes('BME280')) {
+      delete pin.device;
+      pin.sub = pin.sub.split(' • ')[0];
+    }
+  });
+}
+
 function updatePinoutState(gpioMap){
   window.lastGpioState = gpioMap;
   PINOUT_DEFS.forEach(def => {
@@ -2886,308 +2625,19 @@ initChartHover();
 window.addEventListener('resize', redrawCharts);
 setInterval(pollHealth, 1000);
 pollHealth();
-loadSettings();
-loadOutage();
-setInterval(loadOutage, 60000);
+if (!document.body.classList.contains('bme-only')) {
+  loadSettings();
+  loadOutage();
+  setInterval(loadOutage, 60000);
+  setInterval(updateDayCounters, 60000);
+}
 loadCharts();
 setInterval(() => {
   const tm = document.getElementById('tab-main');
   if(tm && tm.classList.contains('active')) loadCharts();
 }, 60000);
-setInterval(updateDayCounters, 60000);
-loadRecordings();
 </script>
 </body></html>"""
-
-
-class FrameBus:
-    def __init__(self):
-        self.frame = None
-        self.cond = threading.Condition()
-        self.frame_count = 0
-        self.sequence = 0
-        self.last_ts = 0.0
-        self._fps_window = []
-
-    def set(self, jpg):
-        with self.cond:
-            now = time.time()
-            self.frame = jpg
-            self.frame_count += 1
-            self.sequence += 1
-            self.last_ts = now
-            self._fps_window.append(now)
-            cutoff = now - 5
-            self._fps_window = [t for t in self._fps_window if t >= cutoff]
-            self.cond.notify_all()
-
-    def get_next(self, last_sequence, timeout=1.0):
-        """Wait for a frame newer than last_sequence, never replaying a stale one."""
-        with self.cond:
-            self.cond.wait_for(lambda: self.sequence != last_sequence, timeout=timeout)
-            return self.frame, self.sequence
-
-    def wake_all(self):
-        with self.cond:
-            self.cond.notify_all()
-
-    def latest(self):
-        with self.cond:
-            return self.frame
-
-    def stats(self, stream_fps=0.0):
-        with self.cond:
-            now = time.time()
-            age = now - self.last_ts if self.last_ts else None
-            fps = round(len(self._fps_window) / 5, 1) if self._fps_window else 0.0
-            return {
-                "frame_count": self.frame_count,
-                "fps": fps if is_camera_enabled() else 0.0,
-                "stream_fps": round(stream_fps, 1) if is_camera_enabled() else 0.0,
-                "age_sec": round(age, 1) if age is not None else None,
-                "stalled": (age is None or age > STALE_AFTER) if is_camera_enabled() else False,
-                "mode": color_mode,
-                "camera_enabled": is_camera_enabled(),
-            }
-
-
-bus = FrameBus()
-last_stream_fps = 0.0
-
-temp_lock = threading.Lock()
-temp_data = {"y_min": None, "y_max": None, "y_avg": None, "updated": 0.0}
-
-_re_min = re.compile(r"lavfi\.signalstats\.YMIN=([\d.]+)")
-_re_max = re.compile(r"lavfi\.signalstats\.YMAX=([\d.]+)")
-_re_avg = re.compile(r"lavfi\.signalstats\.YAVG=([\d.]+)")
-
-
-def stats_fifo_reader():
-    if os.path.exists(STATS_FIFO):
-        try:
-            os.remove(STATS_FIFO)
-        except OSError:
-            pass
-    try:
-        os.mkfifo(STATS_FIFO)
-    except FileExistsError:
-        pass
-    except OSError as e:
-        print(f"[Stats] Cannot create FIFO: {e}")
-        return
-    while True:
-        try:
-            with open(STATS_FIFO, "r") as f:
-                for line in f:
-                    m = _re_min.search(line)
-                    if m:
-                        with temp_lock:
-                            temp_data["y_min"] = float(m.group(1))
-                            temp_data["updated"] = time.time()
-                        continue
-                    m = _re_max.search(line)
-                    if m:
-                        with temp_lock:
-                            temp_data["y_max"] = float(m.group(1))
-                            temp_data["updated"] = time.time()
-                        continue
-                    m = _re_avg.search(line)
-                    if m:
-                        with temp_lock:
-                            temp_data["y_avg"] = float(m.group(1))
-                            temp_data["updated"] = time.time()
-        except Exception:
-            time.sleep(0.5)
-
-
-def get_temp_stats():
-    with temp_lock:
-        y_min, y_max, y_avg = temp_data["y_min"], temp_data["y_max"], temp_data["y_avg"]
-    with config_lock:
-        scale_str = config.get("temp_scale", "")
-        try:
-            offset = float(config.get("temp_offset", 0.0))
-        except (TypeError, ValueError):
-            offset = 0.0
-    if scale_str:
-        try:
-            scale = float(scale_str)
-            conv = lambda y: round(y * scale + offset, 1) if y is not None else None
-            return {"calibrated": True, "min": conv(y_min), "avg": conv(y_avg), "max": conv(y_max)}
-        except ValueError:
-            pass
-    r = lambda y: round(y, 1) if y is not None else None
-    return {"calibrated": False, "min": r(y_min), "avg": r(y_avg), "max": r(y_max)}
-
-
-def ffmpeg_reader():
-    global current_proc, restart_count, first_start
-    while True:
-        camera_event.wait()
-        with state_lock:
-            if not camera_enabled:
-                continue
-            mode = color_mode
-            cmd = build_ffmpeg_cmd(mode)
-            if not first_start:
-                restart_count += 1
-            first_start = False
-        try:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
-        except OSError as e:
-            print(f"[Camera] Cannot start ffmpeg: {e}")
-            time.sleep(1)
-            continue
-        with state_lock:
-            if camera_enabled:
-                current_proc = proc
-            else:
-                proc.terminate()
-                continue
-        buf = b""
-        while True:
-            with state_lock:
-                if not camera_enabled:
-                    break
-            chunk = proc.stdout.read(4096)
-            if not chunk:
-                break
-            buf += chunk
-
-            while True:
-                start = buf.find(b"\xff\xd8")
-                if start == -1:
-                    if len(buf) > 65536:
-                        buf = buf[-4096:]
-                    break
-                end = buf.find(b"\xff\xd9", start)
-                if end == -1:
-                    if len(buf) > 1048576:
-                        buf = buf[start:]
-                    break
-                jpg = buf[start:end + 2]
-                buf = buf[end + 2:]
-                bus.set(jpg)
-
-        if proc.poll() is None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=2)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-        with state_lock:
-            if current_proc is proc:
-                current_proc = None
-        time.sleep(0.5)
-
-
-class AdaptiveRate:
-    def __init__(self, max_fps, min_fps):
-        self.max_fps = max_fps
-        self.min_fps = min_fps
-        self.cur_fps = max_fps
-        self.good_streak = 0
-
-    def interval(self):
-        return 1.0 / self.cur_fps
-
-    def report(self, write_time):
-        target = self.interval()
-        if write_time > target * 1.5:
-            self.cur_fps = max(self.min_fps, self.cur_fps / 1.5)
-            self.good_streak = 0
-        else:
-            self.good_streak += 1
-            if self.good_streak >= 10:
-                self.cur_fps = min(self.max_fps, self.cur_fps * 1.2)
-                self.good_streak = 0
-
-
-record_lock = threading.Lock()
-record_state = {"active": False, "proc": None, "path": None, "frames": 0, "started": None}
-
-
-def recording_status():
-    with record_lock:
-        return recording_status_unlocked()
-
-
-def recording_status_unlocked():
-    return {k: v for k, v in record_state.items() if k != "proc"}
-
-
-def record_feeder():
-    sequence = 0
-    while True:
-        with record_lock:
-            if not record_state["active"]:
-                return
-            proc = record_state["proc"]
-        jpg, sequence = bus.get_next(sequence, timeout=1.0)
-        if jpg is None:
-            continue
-        # Never hold record_lock while a slow/broken ffmpeg pipe is written.
-        try:
-            proc.stdin.write(jpg)
-        except (BrokenPipeError, OSError, ValueError):
-            with record_lock:
-                if record_state["proc"] is proc:
-                    record_state["active"] = False
-            return
-        with record_lock:
-            if not record_state["active"] or record_state["proc"] is not proc:
-                return
-            record_state["frames"] += 1
-
-
-def start_recording():
-    cleanup_old_recordings()
-    with record_lock:
-        if record_state["active"]:
-            return recording_status_unlocked()
-        try:
-            os.makedirs(REC_DIR, exist_ok=True)
-            fname = datetime.now().strftime("thermal_%Y%m%d_%H%M%S.avi")
-            path = os.path.join(REC_DIR, fname)
-            proc = subprocess.Popen(
-                ["ffmpeg", "-y", "-loglevel", "error",
-                 "-f", "mjpeg", "-r", str(CAPTURE_FPS), "-i", "pipe:0",
-                 "-c", "copy", path],
-                stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            )
-        except OSError as e:
-            return {"active": False, "path": None, "frames": 0, "started": None, "error": str(e)}
-        record_state.update(active=True, proc=proc, path=path, frames=0, started=time.time())
-    threading.Thread(target=record_feeder, daemon=True).start()
-    return recording_status()
-
-
-def stop_recording():
-    with record_lock:
-        if not record_state["active"]:
-            return recording_status_unlocked()
-        record_state["active"] = False
-        proc = record_state["proc"]
-    if proc is not None:
-        try:
-            proc.stdin.close()
-        except OSError:
-            pass
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.terminate()
-            try:
-                proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-    with record_lock:
-        result = recording_status_unlocked()
-        record_state["proc"] = None
-    return result
 
 
 buzzer_lock = threading.Lock()
@@ -3226,7 +2676,21 @@ def trigger_beep():
     threading.Thread(target=_worker, daemon=True).start()
 
 
+FAVICON_FILES = {
+    "/favicon-pi0-v3.ico": "favicon-pi0-v3.ico",
+    "/favicon.ico": "favicon-pi0-v3.ico",
+    "/favicon-pi0-v2.png": "favicon-pi0-v2.png",
+    "/favicon.png": "favicon-pi0-v2.png",
+}
+
+
 class Handler(BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        if urlparse(self.path).path in FAVICON_FILES and not BME_ONLY:
+            self.do_GET()
+        else:
+            self.send_error(501)
+
     def log_message(self, *a):
         pass
 
@@ -3240,10 +2704,33 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        global last_stream_fps, color_mode, current_proc, stream_clients_count
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
+
+        if BME_ONLY:
+            if path == "/health":
+                self._json({"bme280": get_bme280_reading()})
+                return
+            if path not in ("/", "/api/db/bme280"):
+                self.send_error(404)
+                return
+
+        if path in FAVICON_FILES:
+            filename = FAVICON_FILES[path]
+            try:
+                icon = Path(__file__).with_name(filename).read_bytes()
+            except FileNotFoundError:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/x-icon" if filename.endswith(".ico") else "image/png")
+            self.send_header("Content-Length", str(len(icon)))
+            self.send_header("Cache-Control", "public, max-age=86400" if path == "/" + filename else "no-cache")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(icon)
+            return
 
         if path == "/buzzer/beep":
             trigger_beep()
@@ -3251,28 +2738,21 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/":
-            body = PAGE.encode()
+            page = PAGE
+            if BME_ONLY:
+                page = page.replace("<body>", '<body class="bme-only">')
+                page = page.replace("<title>Raspberry Pi Zero</title>", "<title>BME280 · Raspberry Pi 5</title>")
+            elif not BME_ENABLED:
+                page = page.replace("<body>", '<body class="bme-moved">')
+            if not BME_ONLY:
+                page = page.replace("</title>", '</title><link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon-pi0-v3.ico"><link rel="apple-touch-icon" href="/favicon-pi0-v2.png">', 1)
+            body = page.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-            return
-
-        if path == "/mode":
-            name = qs.get("name", [""])[0]
-            if name not in COLORMAPS:
-                self._json({"error": "unknown mode"}, 400)
-                return
-            with state_lock:
-                color_mode = name
-                proc = current_proc
-            with config_lock:
-                config["color_mode"] = name
-            saved = save_config()
-            if proc is not None:
-                proc.terminate()
-            self._json({"ok": saved, "mode": name, "saved": saved}, 200 if saved else 500)
             return
 
         if path == "/settings":
@@ -3282,30 +2762,17 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/settings/update":
+            birthday = parse_qs(parsed.query, keep_blank_values=True).get("birthday", [None])[0]
+            if birthday:
+                try:
+                    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", birthday) or date.fromisoformat(birthday) > get_kyiv_now().date():
+                        raise ValueError
+                except ValueError:
+                    self._json({"ok": False, "error": "Вкажіть дійсну дату народження, яка вже настала."}, 400)
+                    return
             with config_lock:
-                if "scale" in qs:
-                    config["temp_scale"] = qs["scale"][0]
-                if "offset" in qs:
-                    try:
-                        value = float(qs["offset"][0])
-                        if math.isfinite(value):
-                            config["temp_offset"] = value
-                    except ValueError:
-                        pass
-                if "alert_max" in qs:
-                    try:
-                        value = float(qs["alert_max"][0])
-                        if math.isfinite(value):
-                            config["alert_max_temp"] = value
-                    except ValueError:
-                        pass
-                if "cleanup_pct" in qs:
-                    try:
-                        value = float(qs["cleanup_pct"][0])
-                        if math.isfinite(value):
-                            config["auto_cleanup_disk_pct"] = min(100.0, max(0.0, value))
-                    except ValueError:
-                        pass
+                if birthday is not None:
+                    config["birthday"] = birthday
                 if "weather_lat" in qs:
                     try:
                         value = float(qs["weather_lat"][0])
@@ -3350,65 +2817,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json(data)
             return
 
-        if path == "/recordings":
-            items = []
-            if os.path.exists(REC_DIR):
-                for f in sorted(os.listdir(REC_DIR), reverse=True):
-                    ftype = rec_file_type(f)
-                    if ftype is None:
-                        continue
-                    p = os.path.join(REC_DIR, f)
-                    try:
-                        st = os.stat(p)
-                        items.append({
-                            "name": f,
-                            "type": ftype,
-                            "size_mb": round(st.st_size / (1024 * 1024), 2),
-                            "mtime": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
-                        })
-                    except OSError:
-                        pass
-            self._json(items)
-            return
-
-        if path == "/recordings/download":
-            name = qs.get("name", [""])[0]
-            filepath = safe_rec_path(name)
-            if not filepath or not os.path.exists(filepath):
-                self._json({"error": "file not found"}, 404)
-                return
-            content_type = "image/jpeg" if name.endswith(".jpg") else "video/x-msvideo"
-            try:
-                size = os.path.getsize(filepath)
-                self.send_response(200)
-                self.send_header("Content-Type", content_type)
-                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
-                self.send_header("Content-Length", str(size))
-                self.end_headers()
-                with open(filepath, "rb") as f:
-                    shutil.copyfileobj(f, self.wfile)
-            except Exception:
-                pass
-            return
-
-        if path == "/recordings/delete":
-            name = qs.get("name", [""])[0]
-            filepath = safe_rec_path(name)
-            if not filepath or not os.path.exists(filepath):
-                self._json({"error": "file not found"}, 404)
-                return
-            with record_lock:
-                is_active_file = record_state["active"] and os.path.abspath(record_state["path"] or "") == os.path.abspath(filepath)
-            if is_active_file:
-                self._json({"error": "cannot delete an active recording"}, 409)
-                return
-            try:
-                os.remove(filepath)
-                self._json({"ok": True})
-            except Exception as e:
-                self._json({"error": str(e)}, 500)
-            return
-
         if path == "/sys/reboot":
             self._json({"ok": True, "message": "Rebooting Raspberry Pi..."})
             def _do_reboot():
@@ -3425,53 +2833,9 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=_do_shutdown, daemon=True).start()
             return
 
-        if path == "/camera/on":
-            enabled = set_camera_state(True)
-            self._json({"ok": True, "camera_enabled": enabled})
-            return
-
-        if path == "/camera/off":
-            enabled = set_camera_state(False)
-            self._json({"ok": True, "camera_enabled": enabled})
-            return
-
-        if path == "/camera/toggle":
-            enabled = toggle_camera_state()
-            self._json({"ok": True, "camera_enabled": enabled})
-            return
-
-        if path == "/record/start":
-            st = start_recording()
-            self._json({"active": st["active"], "path": st["path"], "frames": st["frames"]})
-            return
-
-        if path == "/record/stop":
-            st = stop_recording()
-            self._json({"active": st["active"], "path": st["path"], "frames": st["frames"]})
-            return
-
         if path == "/health":
-            rec = recording_status()
-            with state_lock:
-                restarts = restart_count
-            body = bus.stats(last_stream_fps)
-            body["restarts"] = restarts
-            body["recording"] = rec
-            temp_stats = get_temp_stats()
-            body["temp"] = temp_stats
-            body["bme280"] = get_bme280_reading()
-
-            # Thermal alert check
-            with config_lock:
-                try:
-                    alert_thresh = float(config.get("alert_max_temp", 70.0))
-                except (TypeError, ValueError):
-                    alert_thresh = 70.0
-            max_val = temp_stats.get("max")
-            body["alert"] = (max_val is not None) and (max_val >= alert_thresh)
-
             uptime = get_system_uptime()
-            body["uptime"] = uptime
+            body = {"bme280": get_bme280_reading(), "uptime": uptime}
             body["sys_stats"] = {
                 "cpu_temp": get_cpu_temp(),
                 "memory": get_mem_usage(),
@@ -3484,25 +2848,30 @@ class Handler(BaseHTTPRequestHandler):
             self._json(body)
             return
 
-        if path == "/api/db/bme280":
+        if path == "/api/db/bme280" and BME_ENABLED:
             try:
                 hours = int(qs.get("hours", ["24"])[0])
                 hours = max(1, min(hours, 8760))
             except (ValueError, IndexError):
                 hours = 24
-            since_ts = int(time.time()) - hours * 3600
-            # Raw rows up to 48h (5 min step = ~576 rows); longer ranges are averaged,
-            # otherwise LIMIT would cut off the newest data.
-            if hours <= 48:
-                bucket_sec = 0
-                rows = thermal_db.query_bme280(since_ts=since_ts, limit=2000)
-            else:
-                bucket_sec = 3600 if hours <= 720 else 86400
-                rows = thermal_db.query_bme280_agg(since_ts=since_ts, bucket_sec=bucket_sec, limit=2000)
-            # sampling step: the UI uses it to break the line on gaps (Pi was off)
-            step_sec = bucket_sec if bucket_sec else BME_DB_INTERVAL
-            self._json({"ok": True, "hours": hours, "bucket_sec": bucket_sec, "step_sec": step_sec,
-                        "count": len(rows), "rows": rows})
+            self._json(bme_history(hours))
+            return
+
+        if path == "/api/boots":
+            self._json(get_boot_history())
+            return
+
+        if path == "/api/db/outage_calendar":
+            month = qs.get("month", [""])[0]
+            try:
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", month):
+                    raise ValueError
+                first = date.fromisoformat(month + "-01")
+                last = first.replace(day=monthrange(first.year, first.month)[1])
+            except ValueError:
+                self._json({"error": "Некоректний місяць"}, 400)
+                return
+            self._json({"rows": thermal_db.query_outage_dates(first, last)})
             return
 
         if path == "/api/db/outage":
@@ -3532,106 +2901,22 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "months": months, "count": len(rows), "rows": rows})
             return
 
-        if path == "/snapshot":
-            if not is_camera_enabled():
-                self._json({"error": "camera disabled"}, 503)
-                return
-            jpg = bus.latest()
-            if jpg is None:
-                self.send_response(503)
-                self.end_headers()
-                return
-            # Persist a copy into the recordings gallery.
-            try:
-                os.makedirs(REC_DIR, exist_ok=True)
-                fname = datetime.now().strftime("thermal_snap_%Y%m%d_%H%M%S.jpg")
-                with open(os.path.join(REC_DIR, fname), "wb") as f:
-                    f.write(jpg)
-            except OSError as e:
-                print(f"[Snapshot] Failed to save: {e}")
-            self.send_response(200)
-            self.send_header("Content-Type", "image/jpeg")
-            self.send_header("Content-Length", str(len(jpg)))
-            self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-            self.wfile.write(jpg)
-            return
-
-        if path == "/stream":
-            with stream_clients_lock:
-                if stream_clients_count >= MAX_STREAM_CLIENTS:
-                    self._json({"error": "too many stream clients"}, 503)
-                    return
-                stream_clients_count += 1
-            try:
-                self.send_response(200)
-                self.send_header("Age", "0")
-                self.send_header("Cache-Control", "no-cache, private")
-                self.send_header("Pragma", "no-cache")
-                self.send_header("Content-Type", f"multipart/x-mixed-replace; boundary={BOUNDARY}")
-                self.end_headers()
-                rate = AdaptiveRate(MAX_STREAM_FPS, MIN_STREAM_FPS)
-                last_sent = 0.0
-                sequence = 0
-                while True:
-                    if not is_camera_enabled():
-                        bus.get_next(sequence, timeout=1.0)
-                        continue
-                    jpg, sequence = bus.get_next(sequence, timeout=1.0)
-                    if jpg is None:
-                        continue
-                    now = time.time()
-                    if now - last_sent < rate.interval():
-                        continue
-                    t0 = time.time()
-                    self.wfile.write(f"--{BOUNDARY}\r\n".encode())
-                    self.wfile.write(b"Content-Type: image/jpeg\r\n")
-                    self.wfile.write(f"Content-Length: {len(jpg)}\r\n\r\n".encode())
-                    self.wfile.write(jpg + b"\r\n")
-                    write_time = time.time() - t0
-                    rate.report(write_time)
-                    last_sent = time.time()
-                    last_stream_fps = rate.cur_fps
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-            finally:
-                with stream_clients_lock:
-                    stream_clients_count -= 1
-            return
-
         self.send_response(404)
         self.end_headers()
 
 
 class ThermalHTTPServer(ThreadingHTTPServer):
-    # A stalled download/stream client must not keep the process alive at shutdown.
+    # A stalled client must not keep the process alive at shutdown.
     daemon_threads = True
 
 
-def shutdown_handler(signum, frame):
-    print(f"\n[Shutdown] Received signal {signum}, stopping camera & server...")
-    set_camera_state(False)
-    stop_recording()
-    if os.path.exists(STATS_FIFO):
-        try:
-            os.remove(STATS_FIFO)
-        except OSError:
-            pass
-    sys.exit(0)
-
-
 if __name__ == "__main__":
-    signal.signal(signal.SIGINT, shutdown_handler)
-    signal.signal(signal.SIGTERM, shutdown_handler)
-
-    threading.Thread(target=stats_fifo_reader, daemon=True).start()
-    threading.Thread(target=ffmpeg_reader, daemon=True).start()
-    threading.Thread(target=auto_cleanup_loop, daemon=True).start()
-    threading.Thread(target=bme_db_loop, daemon=True, name="bme-db").start()
+    if BME_ENABLED:
+        threading.Thread(target=bme_db_loop, daemon=True, name="bme-db").start()
 
     srv = ThermalHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"http://0.0.0.0:{PORT}/")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        shutdown_handler(signal.SIGINT, None)
+        pass

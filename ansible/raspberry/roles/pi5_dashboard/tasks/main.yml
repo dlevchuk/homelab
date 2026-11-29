@@ -46,14 +46,35 @@
     src: "{{ item }}"
     dest: "/opt/pi5-dashboard/{{ item }}"
     mode: "0644"
-  loop: [Dockerfile, pi5_dashboard.py]
+  loop: [Dockerfile, pi5_dashboard.py, favicon-pi5-v2.png, favicon-pi5-v3.ico]
+
+- name: Copy dashboard icons
+  ansible.builtin.copy:
+    src: service-icons/
+    dest: /opt/pi5-dashboard/service-icons/
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Render dashboard services from the shared Homepage catalog
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.template', role_path ~ '/../docker_apps/templates/homepage/services.yaml.j2') | from_yaml | to_json }}"
+    dest: /opt/pi5-dashboard/services.json
+    mode: "0644"
+  vars:
+    homepage_service_locale: uk
+
+- name: Render dashboard bookmarks from the shared Homepage catalog
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.template', role_path ~ '/../docker_apps/templates/homepage/bookmarks.yaml.j2') | from_yaml | to_json }}"
+    dest: /opt/pi5-dashboard/bookmarks.json
+    mode: "0644"
 
 - name: Copy host helper sources
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "/opt/pi5-dashboard-host/{{ item }}"
     mode: "0644"
-  loop: [pi5_host_helper.py, pi5_host_metrics.py]
+  loop: [pi5_host_helper.py, pi5_host_metrics.py, pi5_dashboard_history.py]
   notify: Restart pi5-dashboard-host
 
 - name: Deploy host helper service

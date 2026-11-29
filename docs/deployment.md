@@ -35,7 +35,6 @@ and roles:
 | --- | --- | --- |
 | `roles/pi5_dashboard/**` | `rpi-pi5` | `pi5_dashboard` |
 | `roles/thermal_cam/**` | `rpi-zero` | `thermal_cam` |
-| `roles/docker_apps/templates/glance/**` | `rpi-pi5` | `glance` |
 
 Changes to more than one listed component combine their hosts and tags. Shared
 changes, including Homepage templates used by both dashboards, trigger a full

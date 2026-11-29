@@ -1,5 +1,7 @@
 """Host-only telemetry; importing this module never acquires GPIO lines."""
+import os
 from pathlib import Path
+import shutil
 import subprocess
 
 def get_gpio_status():
@@ -23,6 +25,10 @@ def get_gpio_status():
             if mode.isascii() and mode.isalnum() and level in {"hi", "lo", "--"}:
                 states[int(pin)] = {"mode": mode, "level": level}
     return states
+
+
+def read_uptime_seconds():
+    return int(float(Path("/proc/uptime").read_text().split()[0]))
 
 
 def read_metrics():
@@ -63,13 +69,11 @@ def read_metrics():
     # 3. Uptime
     uptime_str = "-"
     try:
-        with open('/proc/uptime', 'r') as f:
-            secs = float(f.read().split()[0])
-            mins = int(secs // 60)
-            hrs = mins // 60
-            mins = mins % 60
-            uptime_str = f"{hrs}г {mins}хв"
-    except: pass
+        minutes = read_uptime_seconds() // 60
+        hours, minutes = divmod(minutes, 60)
+        uptime_str = f"{hours}г {minutes}хв"
+    except (OSError, ValueError, IndexError):
+        pass
 
     # 4. Throttling
     throttled = "0x0"
@@ -81,3 +85,29 @@ def read_metrics():
     return {"gpio": get_gpio_status(), "cpu_temp": cpu_temp,
             "fan_state": fan_state, "fan_pwm": fan_pwm, "fan_rpm": fan_rpm,
             "uptime": uptime_str, "throttled": throttled}
+
+
+def read_cpu_times():
+    fields = Path("/proc/stat").read_text().splitlines()[0].split()
+    times = [int(value) for value in fields[1:9]]
+    return sum(times), times[3] + times[4]
+
+
+def read_host_usage(previous, current):
+    total = current[0] - previous[0]
+    idle = current[1] - previous[1]
+    cpu_percent = round(100 * (total - idle) / total, 1) if total > 0 else None
+
+    memory = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        name, _, value = line.partition(":")
+        if name in ("MemTotal", "MemAvailable"):
+            memory[name] = int(value.split()[0]) * 1024
+    disk = shutil.disk_usage("/")
+    return {
+        "cpu_percent": cpu_percent,
+        "load_average": os.getloadavg(),
+        "uptime_seconds": read_uptime_seconds(),
+        "ram": {"used": memory["MemTotal"] - memory["MemAvailable"], "total": memory["MemTotal"]},
+        "disk": {"used": disk.used, "total": disk.total},
+    }

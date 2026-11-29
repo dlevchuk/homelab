@@ -8,6 +8,8 @@ Group={{ ansible_user | default('pi') }}
 RuntimeDirectory=pi5-dashboard-host
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
+StateDirectory=pi5-dashboard-host
+StateDirectoryMode=0750
 Environment=PYTHONDONTWRITEBYTECODE=1
 WorkingDirectory=/opt/pi5-dashboard-host
 ExecStart=/usr/bin/python3 /opt/pi5-dashboard-host/pi5_host_helper.py

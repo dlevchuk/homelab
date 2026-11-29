@@ -51,36 +51,38 @@ def main():
     )
     conn.commit()
 
-    row = conn.execute("SELECT value FROM sync_state WHERE name='bme280_last_ts'").fetchone()
-    last_ts = row["value"] if row else 0
+    if os.environ.get("BME_ENABLED", "1") == "1":
+        row = conn.execute("SELECT value FROM sync_state WHERE name='bme280_last_ts'").fetchone()
+        last_ts = row["value"] if row else 0
 
-    sent = 0
-    while sent < MAX_ROWS_PER_RUN:
-        rows = conn.execute(
-            "SELECT ts, temperature, humidity, pressure FROM bme280_readings "
-            "WHERE ts > ? ORDER BY ts ASC LIMIT ?",
-            (last_ts, BATCH),
+        sent = 0
+        while sent < MAX_ROWS_PER_RUN:
+            rows = conn.execute(
+                "SELECT ts, temperature, humidity, pressure FROM bme280_readings "
+                "WHERE ts > ? ORDER BY ts ASC LIMIT ?",
+                (last_ts, BATCH),
+            ).fetchall()
+            if not rows:
+                break
+            upsert("bme280_readings", [dict(r) for r in rows], "ts")
+            last_ts = rows[-1]["ts"]
+            conn.execute(
+                "INSERT INTO sync_state (name, value) VALUES ('bme280_last_ts', ?) "
+                "ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+                (last_ts,),
+            )
+            conn.commit()
+            sent += len(rows)
+        print(f"bme280: synced {sent} rows (last_ts={last_ts})")
+
+    if os.environ.get("THERMAL_BME_ONLY") != "1":
+        outage = conn.execute(
+            "SELECT date, location, outage_minutes, power_minutes, periods_count, fetched_ts "
+            "FROM outage_daily WHERE date >= date('now', ?)",
+            (f"-{OUTAGE_DAYS_BACK} day",),
         ).fetchall()
-        if not rows:
-            break
-        upsert("bme280_readings", [dict(r) for r in rows], "ts")
-        last_ts = rows[-1]["ts"]
-        conn.execute(
-            "INSERT INTO sync_state (name, value) VALUES ('bme280_last_ts', ?) "
-            "ON CONFLICT(name) DO UPDATE SET value=excluded.value",
-            (last_ts,),
-        )
-        conn.commit()
-        sent += len(rows)
-    print(f"bme280: synced {sent} rows (last_ts={last_ts})")
-
-    outage = conn.execute(
-        "SELECT date, location, outage_minutes, power_minutes, periods_count, fetched_ts "
-        "FROM outage_daily WHERE date >= date('now', ?)",
-        (f"-{OUTAGE_DAYS_BACK} day",),
-    ).fetchall()
-    upsert("outage_daily", [dict(r) for r in outage], "date,location")
-    print(f"outage_daily: synced {len(outage)} rows")
+        upsert("outage_daily", [dict(r) for r in outage], "date,location")
+        print(f"outage_daily: synced {len(outage)} rows")
 
     conn.close()
     return 0

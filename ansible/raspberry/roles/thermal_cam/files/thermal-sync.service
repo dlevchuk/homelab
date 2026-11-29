@@ -7,4 +7,5 @@ Wants=network-online.target
 Type=oneshot
 User=pi
 EnvironmentFile=/home/pi/.supabase.env
+EnvironmentFile=-/home/pi/.thermal-web.env
 ExecStart=/usr/bin/python3 /home/pi/supabase_sync.py

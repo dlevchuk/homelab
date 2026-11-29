@@ -25,6 +25,8 @@ from urllib.parse import urlparse, parse_qs
 
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
 
+SERVICE_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
+
 HOST_SOCKET = os.environ.get("DASHBOARD_HOST_SOCKET", "/run/pi5-dashboard-host/api.sock")
 
 
@@ -337,7 +339,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Raspberry Pi 5 • Лабораторія датчиків</title>
+  <title>Raspberry Pi 5</title>
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon-pi5-v3.ico"><link rel="apple-touch-icon" href="/favicon-pi5-v2.png">
   <style>
     :root {
       --bg: #111417;
@@ -345,7 +348,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --border: #2a313a;
       --accent-green: #00e676;
       --accent-blue: #29b6f6;
-      --accent-red: #ff5252;
       --accent-yellow: #ffd600;
       --text: #e6edf3;
       --text-dim: #8b949e;
@@ -414,6 +416,280 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
     .card-head h2 { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 
+    [hidden] { display: none !important; }
+    .dashboard-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dashboard-nav a {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      color: var(--text-dim);
+      padding: 6px 10px;
+      text-decoration: none;
+    }
+    .dashboard-nav a:hover, .dashboard-nav a[aria-current="page"] {
+      background: var(--card-bg);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .services-grid {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (min-width: 780px) {
+      .services-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    #services-status, .availability-overview { grid-column: 1 / -1; }
+    .availability-overview {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--card-bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .availability-overview ul { display: flex; flex-wrap: wrap; gap: 4px 10px; list-style: none; }
+    .availability-overview li { color: #f2a9a2; }
+    .availability-overview.stale { color: var(--text-dim); }
+    .availability-journal { flex-basis: 100%; color: var(--text-dim); font-size: 12px; }
+    .availability-journal summary { width: fit-content; cursor: pointer; }
+    .availability-journal ul { display: grid; margin-top: 6px; }
+    .availability-journal li { color: var(--text-dim); }
+    .availability-journal strong { color: var(--text); }
+    .dashboard-widgets { display: grid; gap: 16px; }
+    @media (max-width: 779px) {
+      .dashboard-widgets { display: contents; }
+      .host-section { order: -1; }
+    }
+    .host-card.data-stale .resource-value,
+    .host-card.data-stale .resource-ring,
+    .host-card.data-stale .resource-capacity,
+    .host-card.data-stale .history-bars,
+    .service-section.data-stale .service-state,
+    .service-section.data-stale .service-usage { opacity: .65; }
+    .resource-freshness { margin-top: 10px; color: #bdd5c9; font-size: 12px; }
+    .host-history { margin-top: 16px; }
+    .host-history h3 { font-size: 12px; color: #bdd5c9; margin-bottom: 6px; }
+    .history-chart { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px; align-items: center; margin-top: 4px; }
+    .history-chart figcaption { color: #bdd5c9; font-size: 11px; }
+    .history-bars { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); align-items: end; height: 23px; gap: 1px; border-bottom: 1px solid #355449; }
+    .history-bars span { min-height: 1px; background: #69e2a3; border-radius: 2px 2px 0 0; }
+    .history-chart + .history-chart .history-bars span { background: #4bbab0; }
+    .history-scale {
+      display: flex;
+      justify-content: space-between;
+      margin: 4px 0 0 34px;
+      color: #bdd5c9;
+      font-size: 10px;
+    }
+    .history-peaks { margin-top: 6px; color: #d7ece1; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .host-card {
+      padding: 16px;
+      border: 1px solid #315347;
+      border-radius: 12px;
+      background: radial-gradient(ellipse at 95% 0%, #1e4334 0%, transparent 70%), #14251f;
+      color: #e7f5ec;
+    }
+    .resource-list {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .resource-tile {
+      display: grid;
+      justify-items: center;
+      align-content: start;
+      gap: 7px;
+      padding: 8px 3px 7px;
+      border: 1px solid #38574b;
+      border-radius: 10px;
+      background: #13261f;
+      text-align: center;
+      color: #bdd5c9;
+      --meter-color: #7be5a5;
+    }
+    .resource-tile:nth-child(2) { --meter-color: #65d8c1; }
+    .resource-tile:nth-child(3) { --meter-color: #b4e88e; }
+    .resource-tile dt { font-size: 11px; font-weight: 700; }
+    .resource-value {
+      color: #e7f5ec;
+      font-size: 13px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+    .resource-ring {
+      --fill: 0%;
+      display: grid;
+      place-items: center;
+      width: min(68px, 100%);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, #142820 58%, transparent 60%),
+        conic-gradient(var(--meter-color) var(--fill), #29473b 0);
+    }
+    .resource-ring .resource-value { font-size: clamp(11px, 1.25vw, 16px); }
+    .resource-capacity {
+      min-height: 1.35em;
+      font-size: 10px;
+      line-height: 1.35;
+      color: #a9c7b9;
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    .host-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .host-summary > div {
+      min-width: 0;
+      padding: 8px;
+      background: #12221db3;
+      border: 1px solid #355449;
+      border-radius: 8px;
+    }
+    .host-summary dt { color: #aac7b8; font-size: 11px; }
+    .host-summary dd { margin-top: 4px; overflow-wrap: anywhere; }
+    .host-summary small { font-size: 10px; white-space: nowrap; }
+    .bookmark-group + .bookmark-group { margin-top: 12px; }
+    .bookmark-group h3 { color: var(--text-dim); font-size: 12px; margin-bottom: 4px; }
+    .bookmark-group ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+    .bookmark-group a {
+      display: inline-block;
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 13px;
+      text-decoration: none;
+    }
+    .bookmark-group a:hover { text-decoration: underline; }
+    .service-section > h2, .host-section > h2, .sensor-column > h2 {
+      font-size: 14px;
+      line-height: 20px;
+      letter-spacing: .06em;
+      margin-bottom: 8px;
+    }
+    .service-list {
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+    .service-row {
+      display: grid;
+      grid-template-columns: 26px minmax(0, 1fr) auto;
+      grid-template-rows: 26px 17px auto;
+      align-items: center;
+      gap: 4px 8px;
+      padding: 10px 12px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+    .service-row.clickable { cursor: pointer; }
+    .service-row.clickable:hover, .service-row.clickable:focus-within {
+      background: #20262d;
+      border-color: #445461;
+    }
+    .service-icon {
+      grid-column: 1;
+      grid-row: 1;
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 5px;
+      background: var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    img.service-icon { background: transparent; object-fit: contain; }
+    img.service-icon[src$="/portainer.png"], img.service-icon[src$="/hermes-agent.png"] {
+      padding: 3px;
+      background: #a7b3be;
+    }
+    .service-name {
+      grid-column: 2;
+      grid-row: 1;
+      color: var(--text);
+      font-weight: 650;
+      font-size: 14px;
+    }
+    a.service-name { text-decoration: none; }
+    a.service-name:hover { text-decoration: underline; }
+    .service-description { grid-column: 2 / -1; grid-row: 2; color: var(--text-dim); font-size: 12px; }
+    .service-name, .service-description, .service-state, .service-check {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .service-usage {
+      grid-column: 1 / -1;
+      grid-row: 3;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 3px;
+      padding-top: 7px;
+      border-top: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .service-usage > span { display: grid; gap: 2px; min-width: 0; }
+    .service-usage small { color: var(--text-dim); font-size: 10px; letter-spacing: .04em; }
+    .service-usage b {
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .service-state, .service-check {
+      grid-column: 3;
+      grid-row: 1;
+      justify-self: end;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 214, 0, .08);
+      color: var(--accent-yellow);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .service-check { max-width: 132px; color: #f2a9a2; background: rgba(255, 82, 82, .1); }
+    .service-check.available { color: #79dca6; background: rgba(0, 230, 118, .08); }
+    .service-check.stale { color: #aeb7c0; background: rgba(174, 183, 192, .1); }
+    .service-state.running { background: rgba(0, 230, 118, .08); color: var(--accent-green); }
+
+    .main-grid {
+      --sensor-green: #79dca6;
+      --sensor-green-bg: #1e3730;
+      --sensor-green-border: #3a5e4d;
+      --sensor-warm: #ddbc88;
+      --sensor-warm-bg: #322b23;
+      --sensor-warm-border: #69533e;
+      --pin-5v: #b98677;
+      --pin-3v3: #c0a16a;
+      --pin-gpio: #80b893;
+      --pin-i2c: #84a8c9;
+      --pin-spi: #ac91be;
+      --pin-uart: #9696c3;
+      --pin-pcm: #75aca8;
+    }
+    .sensor-column { min-width: 0; }
+    .sensor-column > h2 { margin-bottom: -8px; }
+    .main-grid .card { box-shadow: none; }
+    .main-grid .card-head { flex-wrap: wrap; gap: 6px 12px; }
+    #control-status:empty { display: none; }
+    #control-status { color: var(--sensor-warm); font-size: 12px; }
+
     /* Controls & Buttons */
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     button {
@@ -432,47 +708,45 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
     button:not(.pin-circle):hover { background: #323a45; border-color: #536074; transform: translateY(-1px); }
     button:active { transform: translateY(0); }
-    button.btn-green { background: #1b5e20; border-color: #2e7d32; }
-    button.btn-green:hover { background: #2e7d32; }
-    button.btn-red { background: #b71c1c; border-color: #d32f2f; }
-    button.btn-red:hover { background: #c62828; }
-    button.btn-blue { background: #01579b; border-color: #0288d1; }
-    button.btn-blue:hover { background: #0288d1; }
-    button.btn-rainbow {
-      background: linear-gradient(135deg, #e91e63, #9c27b0, #2196f3, #4caf50);
-      border: none;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    button.btn-green {
+      background: var(--sensor-green-bg);
+      border-color: var(--sensor-green-border);
+      color: var(--sensor-green);
     }
+    button.btn-green:hover { background: #29473a; }
+    button.btn-caution {
+      background: var(--sensor-warm-bg);
+      border-color: var(--sensor-warm-border);
+      color: var(--sensor-warm);
+    }
+    button.btn-caution:hover { background: #443729; }
+    .main-grid button:disabled { cursor: default; opacity: .6; }
 
     /* Motion Banner */
     .pir-banner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 18px;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
       border-radius: 8px;
-      background: #1e2631;
-      border: 1px solid #334050;
+      background: #171d22;
+      border: 1px solid var(--border);
       transition: all 0.3s ease;
     }
     .pir-banner.active {
-      background: rgba(0, 230, 118, 0.15);
-      border-color: var(--accent-green);
-      box-shadow: 0 0 16px rgba(0, 230, 118, 0.25);
+      background: var(--sensor-green-bg);
+      border-color: var(--sensor-green-border);
     }
-    .pir-status-txt { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .pir-status-txt { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
     .pir-pulse {
-      width: 14px;
-      height: 14px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: #546e7a;
     }
-    .pir-banner.active .pir-pulse {
-      background: var(--accent-green);
-      box-shadow: 0 0 10px var(--accent-green);
-      animation: pulse 1s infinite alternate;
-    }
-    @keyframes pulse { from { transform: scale(0.9); } to { transform: scale(1.3); } }
+    .pir-banner.active .pir-pulse { background: var(--sensor-green); }
 
     /* Switch */
     .switch-label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
@@ -496,14 +770,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: .2s;
       border-radius: 50%;
     }
-    input:checked + .slider { background-color: var(--accent-green); }
+    input:checked + .slider { background-color: #4b8670; }
     input:checked + .slider:before { transform: translateX(18px); }
 
     /* Metric Grid */
     .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-top: 10px; }
-    .stat-box { background: #161a1f; border: 1px solid #232932; border-radius: 8px; padding: 10px; }
+    .stat-box { background: #151a1e; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
     .stat-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; font-weight: 600; display: block; margin-bottom: 4px; }
-    .stat-val { font-size: 17px; font-weight: 700; color: #fff; font-family: ui-monospace, Consolas, monospace; }
+    .stat-val { font-size: 17px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 
     /* ===== TABS ===== */
     .tab-bar {
@@ -590,13 +864,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-radius: 2px;
       flex-shrink: 0;
     }
-    .wire-red { background: #ef5350; }
+    .wire-red { background: var(--pin-5v); }
     .wire-black { background: #546e7a; }
-    .wire-green { background: #66bb6a; }
-    .wire-yellow { background: #ffd600; }
-    .wire-blue { background: #42a5f5; }
-    .wire-orange { background: #ff9800; }
-    .wire-purple { background: #ab47bc; }
+    .wire-green { background: var(--pin-gpio); }
+    .wire-yellow { background: var(--pin-3v3); }
+    .wire-blue { background: var(--pin-i2c); }
+    .wire-orange { background: var(--pin-3v3); }
+    .wire-purple { background: var(--pin-spi); }
     .pi5-pin-label { font-size: 10px; color: #ccc; white-space: nowrap; }
 
     /* Connector arrow */
@@ -616,8 +890,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       min-width: 280px;
     }
     .breadboard {
-      background: #1a2535;
-      border: 2px solid #2d4060;
+      background: #171e23;
+      border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px;
       position: relative;
@@ -625,7 +899,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .bb-title {
       font-size: 11px;
       font-weight: 700;
-      color: #42a5f5;
+      color: #b5cbc3;
       text-align: center;
       margin-bottom: 8px;
       text-transform: uppercase;
@@ -640,22 +914,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-radius: 5px;
     }
     .bb-rail.rail-5v {
-      background: rgba(239,83,80,0.15);
-      border: 1px solid rgba(239,83,80,0.4);
+      background: #332824;
+      border: 1px solid #61483d;
     }
     .bb-rail.rail-gnd {
       background: rgba(84,110,122,0.15);
       border: 1px solid rgba(84,110,122,0.4);
     }
     .bb-rail-label { font-size: 11px; font-weight: 700; min-width: 32px; }
-    .rail-5v .bb-rail-label { color: #ef5350; }
+    .rail-5v .bb-rail-label { color: #d2a797; }
     .rail-gnd .bb-rail-label { color: #90a4ae; }
     .bb-hole {
       width: 8px; height: 8px;
       border-radius: 50%;
       border: 1.5px solid rgba(255,255,255,0.15);
     }
-    .rail-5v .bb-hole { background: #c62828; }
+    .rail-5v .bb-hole { background: var(--pin-5v); }
     .rail-gnd .bb-hole { background: #37474f; }
     .bb-rail-desc { font-size: 10px; color: var(--text-dim); margin-left: 4px; }
 
@@ -667,21 +941,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       margin-top: 10px;
     }
     .bb-module {
-      background: #12191f;
-      border: 1px solid #2a3545;
+      background: #14191e;
+      border: 1px solid var(--border);
       border-radius: 7px;
       padding: 8px;
       transition: all 0.3s ease;
     }
     .bb-module.pir-highlight {
-      border-color: var(--accent-yellow);
-      background: rgba(255, 214, 0, 0.08);
-      box-shadow: 0 0 12px rgba(255,214,0,0.3);
+      border-color: var(--sensor-green-border);
+      background: var(--sensor-green-bg);
     }
     .bb-mod-title {
       font-size: 10px;
       font-weight: 700;
-      color: #90caf9;
+      color: #c1d8d0;
       margin-bottom: 5px;
       display: flex;
       align-items: center;
@@ -700,13 +973,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-radius: 50%;
       flex-shrink: 0;
     }
-    .dot-red { background: #ef5350; }
+    .dot-red { background: var(--pin-5v); }
     .dot-black { background: #546e7a; }
-    .dot-green { background: #66bb6a; }
-    .dot-yellow { background: #ffd600; }
-    .dot-blue { background: #42a5f5; }
-    .dot-orange { background: #ff9800; }
-    .dot-purple { background: #ab47bc; }
+    [data-device="fan"] .dot-black { background: #111; outline: 1px solid #85919e; }
+    .dot-green { background: var(--pin-gpio); }
+    .dot-yellow { background: var(--pin-3v3); }
+    .dot-blue { background: var(--pin-i2c); }
+    .dot-orange { background: var(--pin-3v3); }
+    .dot-purple { background: var(--pin-spi); }
     .dot-white { background: #cfd8dc; }
 
     /* Virtual WS2813 LEDs */
@@ -723,21 +997,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.3s, box-shadow 0.3s;
     }
     .vled.on {
-      box-shadow: 0 0 8px var(--vled-color, #fff);
+      box-shadow: 0 0 0 2px #b9c6bf33;
     }
 
     /* YwRobot Module */
     .ywrobot-card {
       grid-column: 1 / -1;
-      background: #1a1424;
-      border: 1px solid #3c2d6b;
+      background: #1d2925;
+      border: 1px solid var(--sensor-green-border);
       border-radius: 7px;
       padding: 8px;
     }
     .ywrobot-title {
       font-size: 10px;
       font-weight: 700;
-      color: #ce93d8;
+      color: #c4d9d0;
       margin-bottom: 6px;
       display: flex;
       align-items: center;
@@ -756,14 +1030,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       padding: 3px 6px;
       border-radius: 4px;
     }
-    .ywrobot-rail.r5v { background: rgba(239,83,80,0.12); border: 1px solid rgba(239,83,80,0.3); color: #ef9a9a; }
+    .ywrobot-rail.r5v { background: #332824; border: 1px solid #61483d; color: #d2a797; }
     .ywrobot-rail.rgnd { background: rgba(84,110,122,0.12); border: 1px solid rgba(84,110,122,0.3); color: #90a4ae; }
 
     /* Pinout Widget Styles */
     .pinout-container{background:#4d6a45;border-radius:8px;padding:12px;margin-top:14px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:inset 0 0 10px rgba(0,0,0,0.5)}
     .pinout-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.2)}
     .pinout-logo{display:grid;grid-template-columns:repeat(3, 7px);gap:2px}
-    .pinout-logo span{width:7px;height:7px;border-radius:1px}
+    .pinout-logo span{width:7px;height:7px;border-radius:1px;background:#548d75}
+    .pinout-logo span:nth-child(-n+3){background:var(--sensor-green)}
     .pinout-title{font-size:15px;font-weight:700;line-height:1.2;color:#fff}
     .pinout-subtitle{font-size:10px;color:rgba(255,255,255,0.7);font-weight:400}
     .pinout-board{display:flex;flex-direction:column;gap:3px}
@@ -777,28 +1052,28 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .pin-circle .pin-dot{width:6px;height:6px;border-radius:50%;background:#fff}
     .pin-circle.rect{border-radius:3px}
     /* Pin Color Categories */
-    .p-pwr5{background:#e53935}
-    .p-pwr3{background:#fb8c00}
+    .p-pwr5{background:var(--pin-5v)}
+    .p-pwr3{background:var(--pin-3v3)}
     .p-gnd{background:#212121;border-color:#111}
-    .p-gpio{background:#7cb342}
-    .p-i2c{background:#039be5}
-    .p-uart{background:#5e35b1}
-    .p-spi{background:#d81b60}
-    .p-pcm{background:#00897b}
+    .p-gpio{background:var(--pin-gpio)}
+    .p-i2c{background:var(--pin-i2c)}
+    .p-uart{background:var(--pin-uart)}
+    .p-spi{background:var(--pin-spi)}
+    .p-pcm{background:var(--pin-pcm)}
     .pin-tag{font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(0,0,0,0.4);margin-left:4px;font-weight:600;letter-spacing:0.02em}
-    .pin-tag.hi{background:#4caf50;color:#fff}
+    .pin-tag.hi{background:var(--sensor-green-bg);color:var(--sensor-green)}
     .pin-tag.lo{background:#37474f;color:#b0bec5}
-    .pin-tag.active-dev{background:#ffeb3b;color:#000;font-weight:bold;box-shadow:0 0 6px #ffeb3b}
+    .pin-tag.active-dev{font-weight:700}
     #pin-info-bar{margin-top:10px;background:rgba(0,0,0,0.4);border-radius:6px;padding:8px 10px;font-size:11.5px;min-height:22px;display:flex;align-items:center;justify-content:space-between;color:#e0e0e0}
 
     .pin-circle:focus-visible{outline:2px solid #fff;outline-offset:2px}
     #pin-info-bar{flex-wrap:wrap;gap:6px}
     #pin-legend{flex-wrap:wrap}
     .wiring-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
-    .wiring-heading h2{font-size:18px;margin:0}.wiring-heading p{font-size:12px;color:var(--text-dim);margin:8px 0 0}
+    .wiring-heading p{font-size:12px;color:var(--text-dim)}
     .wiring-heading label{font-size:12px;white-space:nowrap;cursor:pointer}
     .circuit-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-    .pinout-container{margin-top:0;min-width:0;background:#21382d;border:1px solid #42624e;box-shadow:none}
+    .pinout-container{margin-top:0;min-width:0;background:#182e26;border:1px solid var(--sensor-green-border);box-shadow:none}
     .breadboard-wrap{min-width:0;width:100%}.bb-modules{grid-template-columns:1fr}
     .pin-row{grid-template-columns:minmax(0,1fr) 24px 24px minmax(0,1fr);margin:8px 0}
     .pin-label{flex-wrap:wrap;white-space:normal;font-size:10px;padding:2px}.pin-sub{display:none}
@@ -820,7 +1095,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .led-preview.rainbow{background:conic-gradient(#d96868,#d7bb6b,#72b68b,#6e9bd1,#b480c2,#d96868)}
     .led-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .led-presets button{background:#242a33;color:#e0e5ed;border:1px solid #3b4350;box-shadow:none;font-weight:500;min-height:38px}
-    .led-presets button:hover{background:#303844}.led-presets button[aria-pressed="true"]{background:#3b4655;border-color:#a9b7ca;color:#fff}
+    .led-presets button:hover{background:#303844}.led-presets button[aria-pressed="true"]{background:var(--sensor-green-bg);border-color:var(--sensor-green-border);color:var(--sensor-green)}
     .fan-power{display:flex;justify-content:space-between;gap:10px;padding:12px;border:1px solid #354238;border-radius:8px;background:#1b2822;font-size:13px}
     .power-note{font-size:11px;color:var(--text-dim);margin:8px 0 0}
     .history-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:12px}
@@ -828,29 +1103,93 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     #motion-chart{display:flex;align-items:flex-end;gap:3px;height:65px;margin:10px 0;border-bottom:1px solid #414957}
     .chart-bar{flex:1;background:#303943;border-radius:3px 3px 0 0}.chart-bar.active{background:#79aa99}
     .data-stale .stat-val,.data-stale .pir-banner,.data-stale .pinout-board,.data-stale .led-overview,.data-stale .fan-power{opacity:.4}
-    .data-stale #connection-status{background:#493030;border-color:#925959;color:#f1baba}
+    .data-stale #connection-status{background:#322b23;border-color:#69533e;color:#ddbc88}
     .module-select{width:100%;text-align:left;background:none;border:0;margin:0;padding:3px 0;box-shadow:none;color:var(--text);font-size:12px}
     .module-details{font-size:11px;margin-top:8px;color:var(--text-dim)}.module-details summary{cursor:pointer;margin-bottom:8px}
     .pin-tag{white-space:normal}
     .brightness-control{display:flex;justify-content:space-between;font-size:12px;margin:12px 0 8px;color:var(--text-dim)}
-    #led-brightness{width:100%;accent-color:#a9b7ca;margin-bottom:12px}
-    #led-control-status{color:#e7aeae;font-size:12px;margin:6px 0}
+    #led-brightness{width:100%;accent-color:#79bc9d;margin-bottom:12px}
+    #led-control-status{color:var(--sensor-warm);font-size:12px;margin:6px 0}
   </style>
 </head>
 <body>
 
   <header>
     <div class="header-title">
-      <h1>Raspberry Pi 5 • Лабораторія</h1>
-      <span class="badge" id="connection-status" role="status">Оновлення…</span>
+      <h1>Raspberry Pi 5</h1>
+      <span class="badge" id="connection-status" role="status" __HARDWARE_HIDDEN__>Оновлення…</span>
     </div>
 
+    <nav class="dashboard-nav" aria-label="Сторінки дашборда">
+      <a href="/" __SERVICES_CURRENT__>Сервіси</a>
+      <a href="/sensors" __HARDWARE_CURRENT__>Датчики та піни</a>
+    </nav>
   </header>
 
-  <div class="main-grid">
-    <!-- Ліва колонка: Керування датчиками та пристроями -->
-    <div class="col">
+  <main class="services-grid" id="services-page" __SERVICES_HIDDEN__>
+    <div class="availability-overview stale">
+      <strong id="availability-summary" role="status">Очікування перевірок</strong>
+      <ul id="availability-outages" hidden></ul>
+      <details class="availability-journal">
+        <summary>Журнал збоїв · 24 год</summary>
+        <ul id="availability-journal"><li>Завантаження…</li></ul>
+      </details>
+    </div>
+    <p class="power-note" id="services-status" role="status">Завантаження…</p>
+    <section class="service-section" aria-labelledby="infrastructure-title">
+      <h2 id="infrastructure-title">Інфраструктура</h2>
+      <ul class="service-list" id="infrastructure"></ul>
+    </section>
+    <section class="service-section" aria-labelledby="applications-title">
+      <h2 id="applications-title">Застосунки</h2>
+      <ul class="service-list" id="applications"></ul>
+    </section>
+    <aside class="dashboard-widgets">
+      <section class="host-section" aria-labelledby="resources-title">
+        <h2 id="resources-title">Стан Pi 5</h2>
+        <div class="host-card">
+          <dl class="resource-list">
+            <div class="resource-tile">
+              <dt>CPU</dt>
+              <dd class="resource-ring" id="host-cpu-ring"><span id="host-cpu" class="resource-value">—</span></dd>
+            </div>
+            <div class="resource-tile">
+              <dt>RAM</dt>
+              <dd class="resource-ring" id="host-ram-ring"><span id="host-ram" class="resource-value">—</span></dd>
+              <dd id="host-ram-capacity" class="resource-capacity"></dd>
+            </div>
+            <div class="resource-tile">
+              <dt>Диск /</dt>
+              <dd class="resource-ring" id="host-disk-ring"><span id="host-disk" class="resource-value">—</span></dd>
+              <dd id="host-disk-capacity" class="resource-capacity"></dd>
+            </div>
+          </dl>
+          <dl class="host-summary">
+            <div><dt>Аптайм</dt><dd id="host-uptime" class="resource-value">—</dd></div>
+            <div><dt>Load Average <small>(1 / 5 / 15 хв)</small></dt><dd id="host-load" class="resource-value">—</dd></div>
+          </dl>
+          <div class="host-history">
+            <h3>Історія за 1 годину</h3>
+            <figure class="history-chart"><figcaption>CPU</figcaption><div id="host-cpu-history" class="history-bars" role="img" aria-label="Історія CPU"></div></figure>
+            <figure class="history-chart"><figcaption>RAM</figcaption><div id="host-ram-history" class="history-bars" role="img" aria-label="Історія RAM"></div></figure>
+            <div class="history-scale"><span>−60 хв</span><span>−30 хв</span><span>Зараз</span></div>
+            <p id="host-history-peaks" class="history-peaks" hidden></p>
+            <p id="host-history-empty" class="resource-freshness">Збір даних…</p>
+          </div>
+          <p id="host-freshness" class="resource-freshness" role="status" hidden></p>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="bookmarks-title">
+        <div class="card-head"><h2 id="bookmarks-title">Закладки</h2></div>
+        <div id="dashboard-bookmarks"></div>
+      </section>
+    </aside>
+  </main>
 
+  <main class="main-grid" __HARDWARE_HIDDEN__>
+    <!-- Ліва колонка: Керування датчиками та пристроями -->
+    <section class="col sensor-column" aria-labelledby="sensor-controls-title">
+      <h2 id="sensor-controls-title">Керування пристроями</h2>
       <div id="control-status" role="status"></div>
 
       <!-- Датчик руху HC-SR505 -->
@@ -884,7 +1223,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <span class="stat-val" id="stat-pir-last" style="font-size:14px">-</span>
           </div>
         </div>
-        <details class="motion-history" open>
+        <details class="motion-history" id="motion-history" ontoggle="loadMotionHistory()">
           <summary>Історія спрацювань</summary>
           <div class="history-tools"><label>Період <select id="history-period" onchange="loadMotionHistory()"><option value="hour">Остання година</option><option value="today">Сьогодні</option></select></label><span id="history-count"></span></div>
           <div id="motion-chart" role="img" aria-label="Активність руху"></div>
@@ -921,8 +1260,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </div>
         <p class="power-note" id="buzzer-hardware-status"></p>
         <div class="btn-row">
-          <button class="btn-green" onclick="triggerBuzzer('beep')">🔔 Короткий сигнал</button>
-          <button class="btn-red" onclick="triggerBuzzer('alarm')">🚨 Сирена тривоги</button>
+          <button class="btn-green" onclick="triggerBuzzer('beep')">Короткий сигнал</button>
+          <button class="btn-caution" onclick="triggerBuzzer('alarm')">Сирена тривоги</button>
         </div>
       </div>
 
@@ -955,20 +1294,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <div class="btn-row">
           <button id="fan-auto" onclick="setFan('auto')" disabled>Авто</button>
           <button id="fan-on" class="btn-green" onclick="setFan(true)" disabled>Максимальні оберти</button>
-          <button id="fan-off" class="btn-red" onclick="setFan(false)" disabled>Вимкнути кулер</button>
+          <button id="fan-off" class="btn-caution" onclick="setFan(false)" disabled>Вимкнути кулер</button>
         </div>
         <p class="power-note">Авто — крива температури ОС. Ручні команди тимчасові: тепловий захист залишається активним.</p>
         <div id="fan-control-status" role="status"></div>
       </div>
 
-    </div>
+    </section>
 
     <!-- Права колонка: Схема підключення + 40-Pin Pinout -->
-    <div class="col">
-      <div class="card" style="padding: 14px;">
-
-        <div class="wiring-heading"><div><h2>Підключення та GPIO</h2>
-          <p>Оберіть модуль або пін — побачите пов’язані з’єднання</p></div>
+    <section class="col sensor-column" aria-labelledby="sensor-wiring-title">
+      <h2 id="sensor-wiring-title">Підключення та GPIO</h2>
+      <div class="card">
+        <div class="wiring-heading">
+          <p>Оберіть модуль або пін, щоб побачити пов’язані з’єднання.</p>
           <label><input type="checkbox" id="show-all-pins" onchange="renderPinout()"> Усі 40 пінів</label></div>
         <div class="wiring-panel">
           <div class="circuit-wrap">
@@ -976,9 +1315,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <div class="pinout-container">
             <div class="pinout-header">
               <div class="pinout-logo">
-                <span style="background:#00e676"></span><span style="background:#00e676"></span><span style="background:#00e676"></span>
-                <span style="background:#d50000"></span><span style="background:#d50000"></span><span style="background:#d50000"></span>
-                <span style="background:#d50000"></span><span style="background:#d50000"></span><span style="background:#d50000"></span>
+                <span></span><span></span><span></span>
+                <span></span><span></span><span></span>
+                <span></span><span></span><span></span>
               </div>
               <div>
                 <div class="pinout-title">Raspberry Pi 5</div>
@@ -993,10 +1332,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <div id="pin-info-bar">
               <span id="pin-info-text">💡 Наведіть курсор або натисніть на пін для перегляду деталей</span>
               <span id="pin-legend" style="font-size:10px;opacity:0.8;display:flex;gap:6px">
-                <span style="color:#ff8a80">● 5V</span>
-                <span style="color:#ffb74d">● 3.3V</span>
-                <span style="color:#81c784">● GPIO</span>
-                <span style="color:#90caf9">● I2C/UART/PCM</span>
+                <span style="color:var(--pin-5v)">● 5V</span>
+                <span style="color:var(--pin-3v3)">● 3.3V</span>
+                <span style="color:var(--pin-gpio)">● GPIO</span>
+                <span style="color:var(--pin-i2c)">● I2C/UART/PCM</span>
               </span>
             </div>
           </div>
@@ -1030,7 +1369,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
-                    <span class="bb-rail-desc">Живить: SC1148, WS2813, HC-SR505</span>
+                    <span class="bb-rail-desc">Живить: SC1148, MH-FMD, WS2813, HC-SR505</span>
                   </div>
                   <div class="bb-rail rail-gnd">
                     <span class="bb-rail-label">GND</span>
@@ -1050,20 +1389,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <details class="module-details"><summary>Живлення та підключення</summary>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-red"></div>
-                      <span>+5V ← рейка +5V</span>
+                      <span>Червоний · +5 В ← шина +5 В YwRobot</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-black"></div>
-                      <span>GND ← рейка GND</span>
+                      <span>Чорний · GND ← спільна шина (пін 20 Pi 5)</span>
                     </div>
                     <div class="bb-mod-row">
-                      <div class="bb-mod-dot dot-orange"></div>
-                      <span>PWM ← Pin 12 (GPIO 18)</span>
+                      <div class="bb-mod-dot dot-blue"></div>
+                      <span>Синій · PWM ← фіз. пін 12 (GPIO18)</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-yellow"></div>
-                      <span>Tach → пін 16 (GPIO 23)</span>
+                      <span>Жовтий · Tach → фіз. пін 16 (GPIO23)</span>
                     </div>
+                    <p class="power-note">Перед підключенням знеструм Pi 5 і макетку.</p>
                     </details>
                   </div>
 
@@ -1141,8 +1481,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 
       </div><!-- /card -->
-    </div><!-- /right col -->
-  </div><!-- /main-grid -->
+    </section><!-- /right col -->
+  </main>
 
   <script>
     let pinoutRendered = false;
@@ -1201,14 +1541,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       { pin: 33, name: "GPIO 13", sub: "PWM1", type: "pcm", gpio: 13 },
       { pin: 34, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true },
       // Pair 18: Pin 35 & Pin 36
-      { pin: 35, name: "GPIO 19", sub: "PCM FS / MISO", type: "pcm", gpio: 19 },
-      { pin: 36, name: "GPIO 16", sub: "General IO", type: "gpio", gpio: 16 },
+      { pin: 35, name: "GPIO 19", sub: "PCM FS", type: "pcm", gpio: 19 },
+      { pin: 36, name: "GPIO 16", sub: "GPIO", type: "gpio", gpio: 16 },
       // Pair 19: Pin 37 & Pin 38
       { pin: 37, name: "GPIO 26", sub: "General IO", type: "gpio", gpio: 26 },
-      { pin: 38, name: "GPIO 20", sub: "PCM DIN / MOSI", type: "pcm", gpio: 20 },
+      { pin: 38, name: "GPIO 20", sub: "PCM DIN", type: "pcm", gpio: 20 },
       // Pair 20: Pin 39 & Pin 40
       { pin: 39, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true },
-      { pin: 40, name: "GPIO 21", sub: "PCM DOUT / SCLK", type: "pcm", gpio: 21 }
+      { pin: 40, name: "GPIO 21", sub: "PCM DOUT", type: "pcm", gpio: 21 }
     ];
 
     let gpioState = {};
@@ -1271,7 +1611,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const state = gpioState[pin.gpio];
       let info = `<b>Pin ${pin.pin}</b>`;
       if (pin.name) info += `: ${pin.name} (${pin.sub})`;
-      if (pin.device) info += ` • <span style="color:#ffeb3b">Підключено за схемою: ${pin.device}</span>`;
+      if (pin.device) info += ` • <span style="color:var(--sensor-green)">Підключено за схемою: ${pin.device}</span>`;
       if (state) {
         const level = { hi: 'Високий (1)', lo: 'Низький (0)' }[state.level] || 'Невідомо';
         info += ` • Режим: <b>${gpioModeLabel(state.mode)}</b> • Рівень: <b>${level}</b>`;
@@ -1308,8 +1648,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
       if (selectedPin !== undefined) showPinInfo(selectedPin, false);
     }
-
-    renderPinout();
 
     // ===== VIRTUAL LEDS =====
     let _rainbowStep = 0;
@@ -1352,6 +1690,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     let statusBusy = false;
     let lastHistoryKey, lastHistoryFetch = 0, historyRequest = 0;
     async function loadMotionHistory() {
+      if (!document.getElementById('motion-history').open) return;
       const request = ++historyRequest;
       const period = document.getElementById('history-period').value;
       try {
@@ -1417,15 +1756,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           pirStatus.textContent = hardware.pir;
         } else if (data.pir_state) {
           pirBanner.classList.add('active');
-          pirText.textContent   = '🟢 РУХ ВИЯВЛЕНО!';
+          pirText.textContent   = 'Виявлено рух';
           pirCard.classList.add('pir-highlight');
-          pirStatus.textContent = '🟡 РУХ ВИЯВЛЕНО!';
-          pirStatus.style.color = '#ffd600';
+          pirStatus.textContent = 'Виявлено рух';
+          pirStatus.style.color = 'var(--sensor-green)';
         } else {
           pirBanner.classList.remove('active');
-          pirText.textContent   = '🔵 Спокій (руху немає)';
+          pirText.textContent   = 'Руху немає';
           pirCard.classList.remove('pir-highlight');
-          pirStatus.textContent = '⬤ Очікування...';
+          pirStatus.textContent = 'Очікування…';
           pirStatus.style.color = '';
         }
         document.getElementById('stat-pir-count').textContent = data.pir_count;
@@ -1542,25 +1881,431 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
     }
 
-    // Boot
-    setInterval(updateStatus, 800);
-    updateStatus();
+
+    function serviceRow(name, service, container, icons, check, checksFailed) {
+      const row = document.createElement('li');
+      row.className = 'service-row';
+      if (container?.name) row.dataset.container = container.name;
+      const iconAliases = {
+        'mdi-robot': 'hermes-agent',
+        'dozzle-agent': 'dozzle',
+        'portainer_agent': 'portainer',
+        'beszel-agent': 'beszel',
+      };
+      const iconKey = service?.icon ?? container?.name;
+      const iconName = iconAliases[iconKey] ?? iconKey;
+      const initial = document.createElement('span');
+      initial.className = 'service-icon';
+      initial.setAttribute('aria-hidden', 'true');
+      initial.textContent = name.slice(0, 1).toUpperCase();
+      if (icons.has(iconName)) {
+        const icon = document.createElement('img');
+        icon.className = 'service-icon';
+        icon.width = 26;
+        icon.height = 26;
+        icon.alt = '';
+        icon.src = '/icons/' + encodeURIComponent(iconName) + '.png';
+        icon.addEventListener('error', () => icon.replaceWith(initial), {once: true});
+        row.append(icon);
+      } else {
+        row.append(initial);
+      }
+      const title = document.createElement(service?.href ? 'a' : 'span');
+      title.className = 'service-name';
+      title.textContent = name;
+      title.title = name;
+      if (service?.href) {
+        title.href = service.href;
+        row.classList.add('clickable');
+        row.addEventListener('click', event => {
+          if (event.target.closest('a')) return;
+          const selection = window.getSelection();
+          if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
+          if (event.metaKey || event.ctrlKey) window.open(title.href, '_blank', 'noopener');
+          else title.click();
+        });
+      }
+      row.append(title);
+      if (service?.description) {
+        const description = document.createElement('span');
+        description.className = 'service-description';
+        description.textContent = service.description;
+        description.title = service.description;
+        row.append(description);
+      }
+      if (container && !service?.href) {
+        const status = document.createElement('span');
+        const unhealthy = container.status.includes('(unhealthy)');
+        const starting = container.status.includes('(health: starting)');
+        const labels = {
+          running: 'Працює', exited: 'Зупинено', created: 'Створено',
+          paused: 'На паузі', restarting: 'Перезапуск', dead: 'Збій', missing: 'Відсутній',
+        };
+        status.className = 'service-state' + (container.state === 'running' && !unhealthy && !starting ? ' running' : '');
+        status.textContent = unhealthy ? 'Збій' : starting ? 'Запуск' : labels[container.state] ?? container.state;
+        status.title = container.status;
+        row.append(status);
+      }
+      if (service?.href) {
+        const label = document.createElement('span');
+        const stale = checksFailed || !check || Date.now() / 1000 - check.updated_at > 120;
+        label.className = 'service-check' + (stale ? ' stale' : check.available ? ' available' : '');
+        const result = check?.available ? 'Доступний · ' + check.latency_ms + ' мс' : 'Недоступний';
+        label.textContent = check ? result : 'Очікує на перевірку';
+        if (stale && check) label.textContent = result + ' · ' + formatSampleTime(check.updated_at);
+        if (check) label.dataset.checkedAt = check.updated_at;
+        label.title = label.textContent + (check?.status ? ' · HTTP ' + check.status : '');
+        row.append(label);
+      }
+      const usage = document.createElement('div');
+      usage.className = 'service-usage';
+      for (const [label, value] of [
+        ['CPU', container?.cpu], ['MEM', container?.memory],
+        ['RX', container?.rx], ['TX', container?.tx],
+      ]) {
+        const item = document.createElement('span');
+        const caption = document.createElement('small');
+        caption.textContent = label;
+        const amount = document.createElement('b');
+        amount.textContent = value ?? '—';
+        amount.title = amount.textContent;
+        item.append(caption, amount);
+        usage.append(item);
+      }
+      row.append(usage);
+      return row;
+    }
+
+    function renderBookmarks(groups) {
+      const blocks = groups.flatMap(group => Object.entries(group).map(([title, entries]) => {
+        const block = document.createElement('div');
+        block.className = 'bookmark-group';
+        const heading = document.createElement('h3');
+        heading.textContent = title;
+        const list = document.createElement('ul');
+        for (const entry of entries) {
+          for (const [name, [bookmark]] of Object.entries(entry)) {
+            const item = document.createElement('li');
+            const link = document.createElement('a');
+            link.href = bookmark.href;
+            link.textContent = name;
+            item.append(link);
+            list.append(item);
+          }
+        }
+        block.append(heading, list);
+        return block;
+      }));
+      document.getElementById('dashboard-bookmarks').replaceChildren(...blocks);
+    }
+
+    function formatSampleTime(seconds) {
+      return new Date(seconds * 1000).toLocaleTimeString('uk-UA');
+    }
+
+    function renderHostHistory(history) {
+      const now = Date.now() / 1000;
+      const peaks = [];
+      for (const [key, index] of [['cpu', 1], ['ram', 2]]) {
+        const chart = document.getElementById('host-' + key + '-history');
+        const buckets = new Map();
+        for (const sample of history) {
+          const column = 60 - Math.floor((now - sample[0]) / 60);
+          if (column < 1 || column > 60 || sample[index] == null) continue;
+          const previous = buckets.get(column);
+          if (!previous || sample[index] > previous[index]) buckets.set(column, sample);
+        }
+        const bars = [...buckets].map(([column, sample]) => {
+          const bar = document.createElement('span');
+          bar.style.gridColumn = column;
+          bar.style.height = Math.min(100, Math.max(0, sample[index])) + '%';
+          bar.title = formatSampleTime(sample[0]) + ' · ' + sample[index] + '%';
+          return bar;
+        });
+        const peak = bars.length ? Math.max(...[...buckets.values()].map(sample => sample[index])) : null;
+        if (peak !== null) peaks.push(key.toUpperCase() + ' ' + peak + '%');
+        chart.replaceChildren(...bars);
+        chart.setAttribute('aria-label', key.toUpperCase() + ' за останню годину' +
+          (peak !== null ? ' · пік ' + peak + '%' : ' · даних поки немає'));
+      }
+      const peakLabel = document.getElementById('host-history-peaks');
+      peakLabel.hidden = !peaks.length;
+      peakLabel.textContent = 'Пік: ' + peaks.join(' · ');
+      document.getElementById('host-history-empty').hidden = peaks.length > 0;
+    }
+
+    let lastHostUpdate;
+    async function updateHostResources() {
+      let sample;
+      try {
+        const response = await fetch('/api/resources', {signal: AbortSignal.timeout(5000)});
+        if (!response.ok) throw new Error(response.status);
+        sample = await response.json();
+      } catch {
+        sample = null;
+      }
+      const data = sample?.resources;
+      if (data) lastHostUpdate = data.updated_at;
+      const stale = !data || sample.stale || Date.now() / 1000 - data.updated_at > 60;
+      const status = document.getElementById('host-freshness');
+      status.closest('.host-card').classList.toggle('data-stale', stale);
+      status.hidden = !stale;
+      status.textContent = lastHostUpdate
+        ? 'Застарілі дані · ' + formatSampleTime(lastHostUpdate) : 'Показники Pi 5 недоступні';
+      if (Array.isArray(sample?.history)) renderHostHistory(sample.history);
+      if (!data) return;
+      const uptime = data?.uptime_seconds;
+      const minutes = Math.floor(uptime / 60);
+      const days = Math.floor(minutes / 1440);
+      const duration = [days ? days + ' дн' : '', Math.floor(minutes / 60) % 24 + ' год', minutes % 60 + ' хв'];
+      document.getElementById('host-uptime').textContent = uptime == null ? '—' : duration.filter(Boolean).join(' ');
+      document.getElementById('host-load').textContent =
+        data?.load_average?.map(value => value.toFixed(2)).join(' / ') ?? '—';
+      const gib = bytes => (bytes / 1073741824).toFixed(1);
+      const values = [
+        ['cpu', data.cpu_percent],
+        ...['ram', 'disk'].map(key => {
+          const usage = data[key];
+          document.getElementById('host-' + key + '-capacity').textContent =
+            usage ? gib(usage.used) + ' / ' + gib(usage.total) + ' GiB' : '—';
+          return [key, usage?.total ? 100 * usage.used / usage.total : null];
+        }),
+      ];
+      for (const [key, percent] of values) {
+        document.getElementById('host-' + key).textContent =
+          percent == null ? '—' : Number(percent.toFixed(1)) + '%';
+        const fill = Math.min(100, Math.max(0, percent ?? 0));
+        document.getElementById('host-' + key + '-ring').style.setProperty('--fill', fill + '%');
+      }
+    }
+
+    function formatOutageDuration(seconds) {
+      const minutes = Math.floor(Math.max(0, seconds) / 60);
+      if (!minutes) return 'менш ніж хвилину';
+      const days = Math.floor(minutes / 1440);
+      const hours = Math.floor(minutes / 60) % 24;
+      return [days && days + ' дн', hours && hours + ' год', minutes % 60 && minutes % 60 + ' хв']
+        .filter(Boolean).join(' ');
+    }
+
+    function renderIncidentJournal(links, incidents) {
+      const journal = document.getElementById('availability-journal');
+      const rows = [];
+      for (const incident of incidents ?? []) {
+        const name = links.get(incident.href);
+        if (!name) continue;
+        const entry = document.createElement('li');
+        const title = document.createElement('strong');
+        title.textContent = name;
+        const start = new Date(incident.started_at * 1000).toLocaleString('uk-UA');
+        const end = incident.ended_at != null
+          ? ' · відновлено ' + new Date(incident.ended_at * 1000).toLocaleString('uk-UA')
+          : ' · триває';
+        entry.append(title, ' · збій від ' + start + end);
+        rows.push(entry);
+      }
+      if (!rows.length) {
+        const entry = document.createElement('li');
+        entry.textContent = incidents === null ? 'Журнал тимчасово недоступний' : 'Збоїв за добу не зафіксовано';
+        rows.push(entry);
+      }
+      if (journal.textContent !== rows.map(item => item.textContent).join('')) journal.replaceChildren(...rows);
+    }
+
+    function updateAvailabilitySummary(links, checks) {
+      const summary = document.getElementById('availability-summary');
+      const outages = document.getElementById('availability-outages');
+      const now = Date.now() / 1000;
+      const fresh = [...links].filter(([href]) => checks?.[href] && now - checks[href].updated_at <= 120);
+      const unavailable = fresh.filter(([href]) => !checks[href].available);
+      const available = fresh.length - unavailable.length;
+      const unknown = links.size - fresh.length;
+      const text = fresh.length
+        ? 'Доступно ' + available + ' із ' + links.size + (unknown ? ' · Без свіжих даних — ' + unknown : '')
+        : 'Немає свіжих даних про доступність';
+      summary.closest('.availability-overview').classList.toggle('stale', !fresh.length);
+      if (summary.textContent !== text) summary.textContent = text;
+      outages.hidden = !unavailable.length;
+      const rows = unavailable.map(([href, name]) => {
+        const item = document.createElement('li');
+        const since = checks[href].unavailable_since;
+        item.textContent = since
+          ? name + ' недоступний ' + formatOutageDuration(now - since)
+          : name + ' недоступний';
+        if (since) item.title = 'Перша невдала перевірка: ' + new Date(since * 1000).toLocaleString('uk-UA');
+        return item;
+      });
+      if (outages.textContent !== rows.map(item => item.textContent).join('')) outages.replaceChildren(...rows);
+    }
+
+    let servicesBusy = false;
+    let lastContainers, lastContainerUpdate, lastChecks;
+    let serviceLinks = new Map();
+    function showServiceFreshness(status, stale) {
+      status.hidden = !stale;
+      status.textContent = lastContainerUpdate
+        ? 'Застарілі дані контейнерів · ' + formatSampleTime(lastContainerUpdate) : 'Показники контейнерів недоступні';
+      document.querySelectorAll('.service-section').forEach(section => section.classList.toggle('data-stale', stale));
+    }
+    async function updateServices() {
+      if (servicesBusy) return;
+      servicesBusy = true;
+      const status = document.getElementById('services-status');
+      try {
+        const response = await fetch('/api/services', {signal: AbortSignal.timeout(5000)});
+        if (!response.ok) throw new Error(response.status);
+        const {groups, containers, bookmarks, icons, checks, incidents, container_sample} = await response.json();
+        if (containers !== null) lastContainers = containers;
+        if (container_sample?.updated_at) lastContainerUpdate = container_sample.updated_at;
+        if (checks !== null) lastChecks = checks;
+        const availableIcons = new Set(icons);
+        renderBookmarks(bookmarks);
+        const byName = new Map((lastContainers ?? []).map(container => [container.name, container]));
+        const listedContainers = new Set();
+        serviceLinks = new Map();
+        for (const group of groups) {
+          for (const [name, entries] of Object.entries(group)) {
+            const rows = entries.flatMap(entry => Object.entries(entry).map(([title, service]) => {
+              if (service.href) serviceLinks.set(service.href, title);
+              const container = byName.get(service.container);
+              if (container) listedContainers.add(container.name);
+              const missing = containers !== null && service.container && !container;
+              return serviceRow(title, service, missing ? {state: 'missing', status: 'Контейнер відсутній'} : container, availableIcons, lastChecks?.[service.href], checks === null);
+            }));
+            document.getElementById(name.toLowerCase()).replaceChildren(...rows);
+          }
+        }
+        for (const container of lastContainers ?? []) {
+          if (listedContainers.has(container.name)) continue;
+          const section = /[-_]agent$/.test(container.name) ? 'infrastructure' : 'applications';
+          document.getElementById(section).append(serviceRow(container.name, null, container, availableIcons));
+        }
+        updateAvailabilitySummary(serviceLinks, checks);
+        renderIncidentJournal(serviceLinks, incidents);
+        showServiceFreshness(status, containers === null || !container_sample?.updated_at ||
+          container_sample.stale || Date.now() / 1000 - container_sample.updated_at > 60);
+      } catch {
+        updateAvailabilitySummary(serviceLinks, null);
+        showServiceFreshness(status, true);
+        document.querySelectorAll('.service-check:not(.stale)').forEach(label => {
+          label.classList.add('stale');
+          if (label.dataset.checkedAt) {
+            const timestamp = ' · ' + formatSampleTime(Number(label.dataset.checkedAt));
+            label.textContent += timestamp;
+            label.title += timestamp;
+          }
+        });
+      } finally {
+        servicesBusy = false;
+      }
+    }
+
+    const nav = document.querySelector('.dashboard-nav');
+    const servicesPage = document.getElementById('services-page');
+    const hardwarePage = document.querySelector('.main-grid');
+    let pageTimers = [];
+    let pinsRendered = false;
+
+    function showPage() {
+      const sensors = location.pathname === '/sensors' || location.pathname === '/sensors/';
+      servicesPage.hidden = sensors;
+      hardwarePage.hidden = !sensors;
+      document.getElementById('connection-status').hidden = !sensors;
+      for (const link of nav.querySelectorAll('a')) {
+        if ((link.pathname === '/sensors') === sensors) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      pageTimers.forEach(timer => clearInterval(timer));
+      if (sensors) {
+        if (!pinsRendered) {
+          renderPinout();
+          pinsRendered = true;
+        }
+        updateStatus();
+        pageTimers = [setInterval(updateStatus, 800)];
+      } else {
+        updateServices();
+        updateHostResources();
+        pageTimers = [setInterval(updateServices, 15000), setInterval(updateHostResources, 15000)];
+      }
+    }
+
+    nav.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (link.pathname === location.pathname) return;
+      history.pushState(null, '', link.href);
+      showPage();
+      window.scrollTo(0, 0);
+    });
+    window.addEventListener('popstate', showPage);
+    showPage();
   </script>
 </body>
 </html>
 """
 
 class DashboardHandler(BaseHTTPRequestHandler):
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path == "/" or parsed.path == "/index.html":
+        if parsed.path in ("/", "/index.html", "/sensors", "/sensors/"):
+            sensors = parsed.path.startswith("/sensors")
+            current = 'aria-current="page"'
+            page = (HTML_TEMPLATE
+                    .replace("__SERVICES_HIDDEN__", "hidden" if sensors else "")
+                    .replace("__HARDWARE_HIDDEN__", "" if sensors else "hidden")
+                    .replace("__SERVICES_CURRENT__", "" if sensors else current)
+                    .replace("__HARDWARE_CURRENT__", current if sensors else ""))
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
             self.end_headers()
-            self.wfile.write(HTML_TEMPLATE.encode("utf-8"))
+            self.wfile.write(page.encode("utf-8"))
+        elif parsed.path.startswith("/icons/") or parsed.path in ("/favicon-pi5-v2.png", "/favicon-pi5-v3.ico", "/favicon.ico"):
+            if parsed.path.startswith("/icons/"):
+                icon = SERVICE_ICONS.get(parsed.path.removeprefix("/icons/").removesuffix(".png"))
+            else:
+                icon = Path(__file__).with_name("favicon-pi5-v3.ico" if parsed.path.endswith(".ico") else "favicon-pi5-v2.png")
+            if icon is None:
+                self.send_error(404)
+                return
+            content = icon.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/x-icon" if icon.suffix == ".ico" else "image/png")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-cache" if parsed.path == "/favicon.ico" else "public, max-age=86400")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(content)
+        elif parsed.path == "/api/services":
+            groups = json.loads(Path(__file__).with_name("services.json").read_text())
+            try:
+                container_sample = host_request("GET", "/containers")
+            except (OSError, ValueError, http.client.HTTPException):
+                container_sample = {"containers": None}
+            try:
+                availability = host_request("GET", "/checks")
+            except (OSError, ValueError, http.client.HTTPException):
+                availability = {"checks": None, "incidents": None}
+            bookmarks = json.loads(Path(__file__).with_name("bookmarks.json").read_text())
+            self._json({"groups": groups, "containers": container_sample.pop("containers"),
+                        "container_sample": container_sample, **availability,
+                        "bookmarks": bookmarks, "icons": sorted(SERVICE_ICONS)})
+        elif parsed.path == "/api/resources":
+            try:
+                self._json(host_request("GET", "/resources"))
+            except (OSError, ValueError, http.client.HTTPException):
+                self._json({"resources": None}, 503)
         elif parsed.path == "/api/motion":
             period = parse_qs(parsed.query).get("period", ["hour"])[0]
             try:
