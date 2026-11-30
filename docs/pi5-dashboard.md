@@ -102,10 +102,11 @@ docker start pi5-dashboard
 
 ## Pi 5 in Home Assistant
 
-Open **Pi 5** in the Home Assistant sidebar. The dashboard groups WS2813 and
-buzzer controls, SC1148 fan telemetry, host readings, PIR status and history,
-and the planned outage schedule from Pi Zero. The motion event counter starts
-over when the Pi 5 dashboard process restarts.
+Open **Pi 5** in the Home Assistant sidebar. The responsive layout groups
+host and fan readings, motion and hardware controls, planned outages from
+Pi Zero, and a 12-hour history. On wider screens, sections sit side by side.
+The WS2813-2 tile includes a brightness slider. The motion event counter
+starts over when the Pi 5 dashboard process restarts.
 
 **Beep** plays one short tone. **Motion alert** plays two short tones and
 flashes the pair red for five seconds when the PIR records new motion.
@@ -114,7 +115,7 @@ overrides the flash. The Pi 5 dashboard's own alarm toggle uses the same
 signal and takes over triggering it when enabled.
 
 The fan tachometer shows unavailable when the reported value is outside the
-display range. Use **Pi 5 Dashboard** to open wiring, GPIO and fan controls.
+display range. Use **Open Pi 5 Dashboard** to open wiring, GPIO and fan controls.
 
 The Home Assistant package polls Pi Zero once a minute and Pi 5's local
 dashboard every 15 seconds. When the outage schedule is stale or unreachable,
