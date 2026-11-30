@@ -20,8 +20,8 @@ Tailscale з робочого Mac не відповів, хоча сам вуз�
 - [x] Додати й розгорнути Mosquitto через Ansible лише на Pi 5. Брокер
   слухає `127.0.0.1:1883` з `allow_anonymous true`. Порт недоступний через
   LAN і Tailscale. MQTT publish/subscribe із контейнера Home Assistant пройшов.
-- [ ] Додати MQTT-інтеграцію в Home Assistant через **Settings → Devices & services**
-  із брокером `127.0.0.1:1883` та порожніми полями логіна й пароля.
+- [x] Додати MQTT-інтеграцію в Home Assistant через **Settings → Devices & services**.
+  Home Assistant підтвердив підключення до `127.0.0.1:1883` без логіна й пароля.
 
 ## Digest-піни та Watchtower
 
