@@ -2,7 +2,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'ansible/raspberry/roles/pi5_dashboard/files/pi5_dashboard.py'
 
@@ -52,3 +52,21 @@ class LedCommands(unittest.TestCase):
         with self.assertRaises(OSError):
             self.ns['set_led_solid_color'](255, 0, 0)
         self.assertEqual(self.ns['led_current_mode'], 'off')
+
+    def test_motion_alert_flashes_for_five_seconds_and_restores_color(self):
+        self.ns['led_current_mode'] = 'color'
+        self.ns['led_color'] = [0, 30, 60]
+        self.ns['send_ws2813_pixels'] = Mock()
+        self.ns['play_buzzer_beep'] = Mock()
+        self.ns['time'] = Mock()
+
+        self.ns['motion_alert']()
+        self.ns['play_buzzer_beep'].assert_called_once_with(times=2, duration=0.1, interval=0.1)
+        self.ns['threading'].Thread.call_args.kwargs['target']()
+        frames = self.ns['send_ws2813_pixels'].call_args_list
+        self.assertEqual(frames[:-1], [
+            call([(255, 0, 0)] * 2, brightness=100),
+            call([(0, 0, 0)] * 2, brightness=100),
+        ] * 5)
+        self.assertEqual(frames[-1], call([(0, 30, 60)] * 2))
+        self.assertEqual(self.ns['time'].sleep.call_args_list, [call(0.5)] * 10)

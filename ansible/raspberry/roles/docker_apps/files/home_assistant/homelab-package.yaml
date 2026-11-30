@@ -35,6 +35,21 @@ rest:
         unique_id: homelab_pi5_motion_events
         availability: "{{ value_json.hardware.pir is none }}"
         value_template: "{{ value_json.pir_count }}"
+      - name: Pi 5 Fan PWM
+        unique_id: homelab_pi5_fan_pwm
+        unit_of_measurement: "%"
+        value_template: "{{ (value_json.fan_pwm | float * 100 / 255) | round(0) if is_number(value_json.fan_pwm) else none }}"
+      - name: Pi 5 Fan Speed
+        unique_id: homelab_pi5_fan_speed
+        unit_of_measurement: rpm
+        availability: "{{ 0 <= value_json.fan_rpm | int(-1) <= 15000 and value_json.hardware.tachometer is none }}"
+        value_template: "{{ value_json.fan_rpm | int(none) }}"
+      - name: Pi 5 Uptime
+        unique_id: homelab_pi5_uptime
+        value_template: "{{ value_json.uptime }}"
+      - name: Pi 5 Throttling Flags
+        unique_id: homelab_pi5_throttling_flags
+        value_template: "{{ value_json.throttled }}"
     binary_sensor:
       - name: Pi 5 Motion
         unique_id: homelab_pi5_motion
@@ -72,6 +87,16 @@ input_text:
     max: 24
 
 automation:
+  - id: homelab_pi5_motion_alert
+    alias: Pi 5 motion alert
+    mode: single
+    triggers:
+      - trigger: mqtt
+        topic: pi5/pir/detected
+        payload: "ON"
+    actions:
+      - action: rest_command.pi5_motion_alert
+
   - id: homelab_pi_zero_outage_reminder
     alias: Scheduled power outage reminder
     mode: single
@@ -104,11 +129,18 @@ automation:
         data:
           value: "{{ reminder_key }}"
 
+rest_command:
+  pi5_motion_alert:
+    url: http://127.0.0.1:8080/api/motion-alert
+    method: POST
+    content_type: application/json
+    payload: "{}"
+
 lovelace:
   dashboards:
     electricity-pi5:
       mode: yaml
-      title: Electricity & Pi 5
-      icon: mdi:transmission-tower
+      title: Pi 5
+      icon: mdi:raspberry-pi
       show_in_sidebar: true
       filename: homelab-electricity-dashboard.yaml

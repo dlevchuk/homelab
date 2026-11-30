@@ -1,9 +1,52 @@
 views:
-  - title: Electricity & Pi 5
+  - title: Pi 5
     path: overview
+    icon: mdi:raspberry-pi
     cards:
       - type: entities
-        title: Planned power outages
+        title: Hardware controls
+        show_header_toggle: false
+        entities:
+          - entity: light.pi_5_ws2813_ws2813_2
+            name: WS2813-2
+            icon: mdi:led-strip-variant
+          - entity: button.pi_5_buzzer_beep
+            name: Beep
+            icon: mdi:volume-high
+          - entity: automation.pi_5_motion_alert
+            name: Motion alert
+            icon: mdi:motion-sensor
+          - type: weblink
+            name: Pi 5 Dashboard
+            url: http://pi5.tail72e9f.ts.net:8080/sensors
+      - type: entities
+        title: Host and cooling
+        entities:
+          - entity: sensor.pi_5_cpu_temperature
+            name: CPU temperature
+          - entity: sensor.pi_5_fan_pwm
+            name: SC1148 fan PWM
+          - entity: sensor.pi_5_fan_speed
+            name: SC1148 tachometer
+          - entity: sensor.pi_5_uptime
+            name: Uptime
+          - entity: sensor.pi_5_throttling_flags
+            name: Throttling flags
+      - type: entities
+        title: PIR motion
+        entities:
+          - entity: binary_sensor.pi_5_motion
+            name: Motion
+          - entity: sensor.pi_5_motion_events
+            name: Events since dashboard start
+      - type: history-graph
+        title: Pi 5 temperature and motion
+        hours_to_show: 12
+        entities:
+          - sensor.pi_5_cpu_temperature
+          - binary_sensor.pi_5_motion
+      - type: entities
+        title: Planned power outages · Pi Zero
         entities:
           - entity: sensor.pi_zero_outage_schedule
             name: Schedule status
@@ -13,18 +56,3 @@ views:
             name: Starts in
           - entity: automation.scheduled_power_outage_reminder
             name: Phone reminder
-      - type: entities
-        title: Pi 5 sensors
-        entities:
-          - entity: sensor.pi_5_cpu_temperature
-            name: CPU temperature
-          - entity: binary_sensor.pi_5_motion
-            name: PIR motion
-          - entity: sensor.pi_5_motion_events
-            name: Motion events since dashboard start
-      - type: history-graph
-        title: Pi 5 temperature and motion
-        hours_to_show: 12
-        entities:
-          - sensor.pi_5_cpu_temperature
-          - binary_sensor.pi_5_motion

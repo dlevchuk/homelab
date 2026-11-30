@@ -62,6 +62,7 @@ led_brightness = 100
 led_error = None
 led_generation = 0
 led_lock = threading.RLock()
+motion_alert_lock = threading.Lock()
 gpio_error = None
 
 HISTORY_DB = Path(os.environ.get("PIR_HISTORY_DB", "/data/motion.sqlite3"))
@@ -266,9 +267,46 @@ def set_led_brightness(value):
                   [tuple(led_color)] * 2 if led_current_mode == "color" else [(0, 0, 0)] * 2)
         send_ws2813_pixels(pixels, brightness=value)
         led_brightness = value
+        led_generation += 1
         if led_current_mode == "rainbow":
-            led_generation += 1
             threading.Thread(target=rainbow_loop, args=(led_generation,), daemon=True).start()
+
+
+def motion_alert():
+    if not motion_alert_lock.acquire(blocking=False):
+        return
+
+    def flash():
+        global led_generation
+        try:
+            with led_lock:
+                led_generation += 1
+                generation = led_generation
+            try:
+                for index in range(10):
+                    with led_lock:
+                        if generation != led_generation:
+                            break
+                        color = (255, 0, 0) if index % 2 == 0 else (0, 0, 0)
+                        send_ws2813_pixels([color, color], brightness=100)
+                    time.sleep(0.5)
+            finally:
+                with led_lock:
+                    if generation == led_generation:
+                        if led_current_mode == "rainbow":
+                            start_rainbow()
+                        elif led_current_mode == "color":
+                            send_ws2813_pixels([tuple(led_color)] * 2)
+                        else:
+                            send_ws2813_pixels([(0, 0, 0)] * 2)
+        except OSError as error:
+            print(f"[Motion alert] {error}", flush=True)
+        finally:
+            motion_alert_lock.release()
+
+    play_buzzer_beep(times=2, duration=0.1, interval=0.1)
+    threading.Thread(target=flash, daemon=True).start()
+
 
 # Background worker for HC-SR505 motion tracking
 def pir_monitor_thread():
@@ -293,14 +331,7 @@ def pir_monitor_thread():
                     except (OSError, sqlite3.Error) as error:
                         print(f"[PIR history] {error}", flush=True)
                     if auto_alarm_enabled:
-                        play_buzzer_beep(times=2, duration=0.06, interval=0.05)
-                        if led_current_mode != "rainbow":
-                            send_ws2813_pixels([(0, 255, 0), (0, 255, 0)])
-                            time.sleep(1.5)
-                            if led_current_mode == "color":
-                                send_ws2813_pixels([tuple(led_color), tuple(led_color)])
-                            elif led_current_mode == "off":
-                                send_ws2813_pixels([(0, 0, 0), (0, 0, 0)])
+                        motion_alert()
                 last_val = val
         except Exception as e:
             print(f"[PIR monitor] {e}", flush=True)
@@ -436,6 +467,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "led_color": led_color,
                     "led_brightness": led_brightness,
                     "led_error": led_error if spi else "SPI unavailable",
+                    "buzzer_available": gpio_req is not None,
+                    "pir_count": pir_count if gpio_req is not None and gpio_error is None else None,
                 })
         elif parsed.path == "/api/status":
             status = get_system_status()
@@ -449,6 +482,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
+        global auto_alarm_enabled
         parsed = urlparse(self.path)
         if (parsed.path.startswith("/api/buzzer/") or parsed.path == "/api/alarm_mode") and gpio_req is None:
             self._json({"ok": False, "error": "GPIO unavailable"}, status=503)
@@ -481,6 +515,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "Fan control unavailable"}, status=503)
             else:
                 self._json({"ok": True})
+        elif parsed.path == "/api/motion-alert":
+            if self.headers.get_content_type() != "application/json" or payload:
+                self._json({"ok": False, "error": "Expected empty JSON object"}, status=400)
+            elif not gpio_req or not spi:
+                self._json({"ok": False, "error": "Motion alert hardware unavailable"}, status=503)
+            else:
+                if not auto_alarm_enabled:
+                    motion_alert()
+                self._json({"ok": True})
         elif parsed.path == "/api/buzzer/beep":
             play_buzzer_beep(times=1, duration=0.1)
             self._json({"ok": True})
@@ -493,7 +536,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
             except OSError as error:
                 self._json({"ok": False, "error": str(error)}, status=503)
         elif parsed.path == "/api/alarm_mode":
-            global auto_alarm_enabled
             enabled = payload.get("enabled")
             if not isinstance(enabled, bool):
                 self._json({"ok": False, "error": "Invalid alarm state"}, status=400)

@@ -96,12 +96,21 @@ PYTHON
 docker start pi5-dashboard
 ```
 
-## Electricity and Pi 5 in Home Assistant
+## Pi 5 in Home Assistant
 
-Open **Electricity & Pi 5** in the Home Assistant sidebar. The dashboard shows
-Pi Zero's planned outages and countdown, plus Pi 5 CPU temperature and PIR
-motion. The schedule panel reflects the plan, while the motion event counter
-starts over when the Pi 5 dashboard process restarts.
+Open **Pi 5** in the Home Assistant sidebar. The dashboard groups WS2813 and
+buzzer controls, SC1148 fan telemetry, host readings, PIR status and history,
+and the planned outage schedule from Pi Zero. The motion event counter starts
+over when the Pi 5 dashboard process restarts.
+
+**Beep** plays one short tone. **Motion alert** plays two short tones and
+flashes the pair red for five seconds when the PIR records new motion.
+The previous LED setting resumes after the alert. A manual LED command
+overrides the flash. The Pi 5 dashboard's own alarm toggle uses the same
+signal and takes over triggering it when enabled.
+
+The fan tachometer shows unavailable when the reported value is outside the
+display range. Use **Pi 5 Dashboard** to open wiring, GPIO and fan controls.
 
 The Home Assistant package polls Pi Zero once a minute and Pi 5's local
 dashboard every 15 seconds. When the outage schedule is stale or unreachable,

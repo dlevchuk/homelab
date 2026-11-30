@@ -10,7 +10,11 @@ PREFIX = "pi5/ws2813"
 COMMAND = PREFIX + "/set"
 STATE = PREFIX + "/state"
 AVAILABILITY = PREFIX + "/availability"
+BRIDGE_AVAILABILITY = "pi5/dashboard-mqtt/availability"
 DISCOVERY = "homeassistant/light/pi5_ws2813/config"
+BUZZER = "pi5/buzzer/press"
+BUZZER_AVAILABILITY = "pi5/buzzer/availability"
+MOTION = "pi5/pir/detected"
 DASHBOARD = "http://127.0.0.1:" + os.environ.get("DASHBOARD_PORT", "8080")
 COLORS = ("r", "g", "b")
 EFFECTS = ("Solid", "Rainbow")
@@ -71,23 +75,30 @@ def main():
     stop, connected = Event(), Event()
     lock = Lock()
     last = None
+    buzzer_online = False
+    last_motion_count = None
     client = Client(CallbackAPIVersion.VERSION2, client_id="pi5-ws2813")
-    client.will_set(AVAILABILITY, "offline", qos=1, retain=True)
+    client.will_set(BRIDGE_AVAILABILITY, "offline", qos=1, retain=True)
 
     def on_connect(mqtt, _userdata, _flags, reason, _properties):
-        nonlocal last
+        nonlocal last, last_motion_count, buzzer_online
         if reason != 0:
             return
         with lock:
             last = None
+            last_motion_count = None
+            buzzer_online = False
             mqtt.publish(AVAILABILITY, "offline", qos=1, retain=True)
+            mqtt.publish(BUZZER_AVAILABILITY, "offline", qos=1, retain=True)
+            mqtt.publish(BRIDGE_AVAILABILITY, "online", qos=1, retain=True)
             mqtt.publish(DISCOVERY, json.dumps({
                 "name": "WS2813-2",
                 "unique_id": "pi5_ws2813_pair",
                 "schema": "json",
                 "command_topic": COMMAND,
                 "state_topic": STATE,
-                "availability_topic": AVAILABILITY,
+                "availability": [{"topic": BRIDGE_AVAILABILITY}, {"topic": AVAILABILITY}],
+                "availability_mode": "all",
                 "supported_color_modes": ["rgb"],
                 "brightness": True,
                 "brightness_scale": 100,
@@ -96,15 +107,34 @@ def main():
                 "transition": False,
                 "device": {"identifiers": ["pi5_ws2813"], "name": "Pi 5 WS2813"},
             }), qos=1, retain=True)
+            mqtt.publish("homeassistant/button/pi5_buzzer/config", json.dumps({
+                "name": "Beep",
+                "unique_id": "pi5_buzzer_beep",
+                "command_topic": BUZZER,
+                "availability": [{"topic": BRIDGE_AVAILABILITY}, {"topic": BUZZER_AVAILABILITY}],
+                "availability_mode": "all",
+                "device": {"identifiers": ["pi5_buzzer"], "name": "Pi 5 Buzzer"},
+            }), qos=1, retain=True)
             mqtt.subscribe(COMMAND)
+            mqtt.subscribe(BUZZER)
             connected.set()
 
     def publish_state():
-        nonlocal last
+        nonlocal last, last_motion_count, buzzer_online
         try:
-            state = led_state(dashboard("/api/leds/state"))
+            status = dashboard("/api/leds/state")
+            state = led_state(status)
         except (OSError, KeyError, ValueError, TypeError):
-            state = None
+            state, status = None, {}
+
+        available = status.get("buzzer_available", False)
+        if available != buzzer_online:
+            client.publish(BUZZER_AVAILABILITY, "online" if available else "offline", qos=1, retain=True)
+            buzzer_online = available
+        count = status.get("pir_count")
+        if count is not None and last_motion_count is not None and count > last_motion_count:
+            client.publish(MOTION, "ON", qos=1)
+        last_motion_count = count
         if state == last:
             return
         if state is not None:
@@ -118,7 +148,11 @@ def main():
             return
         with lock:
             try:
-                apply_command(json.loads(message.payload), dashboard("/api/leds/state"))
+                if message.topic == BUZZER:
+                    if message.payload == b"PRESS":
+                        dashboard("/api/buzzer/beep", {})
+                else:
+                    apply_command(json.loads(message.payload), dashboard("/api/leds/state"))
             except (OSError, KeyError, ValueError, TypeError, RecursionError):
                 logging.warning("WS2813 command rejected or failed")
             publish_state()
@@ -136,7 +170,7 @@ def main():
                     publish_state()
     finally:
         if connected.is_set():
-            client.publish(AVAILABILITY, "offline", qos=1, retain=True).wait_for_publish(timeout=2)
+            client.publish(BRIDGE_AVAILABILITY, "offline", qos=1, retain=True).wait_for_publish(timeout=2)
         client.disconnect()
         client.loop_stop()
 
