@@ -1,0 +1,34 @@
+---
+- name: Find the Pi 4 Tailscale IPv4 address
+  ansible.builtin.command: tailscale ip -4
+  register: metube_tailscale_ip
+  changed_when: false
+  check_mode: false
+
+- name: Validate the MeTube bind address
+  ansible.builtin.assert:
+    that: >-
+      metube_tailscale_ip.stdout | trim
+      is match('^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])'
+      ~ '\.[0-9]{1,3}\.[0-9]{1,3}$')
+
+- name: Create the MeTube downloads directory
+  ansible.builtin.file:
+    path: "{{ docker_dir }}/metube/downloads"
+    state: directory
+    owner: "{{ docker_uid }}"
+    group: "{{ docker_gid }}"
+    mode: "0750"
+
+- name: Run MeTube
+  community.docker.docker_container:
+    name: metube
+    image: "{{ metube_image }}"
+    env:
+      UID: "{{ docker_uid | string }}"
+      GID: "{{ docker_gid | string }}"
+    volumes:
+      - "{{ docker_dir }}/metube/downloads:/downloads"
+    published_ports:
+      - "{{ metube_tailscale_ip.stdout | trim }}:8081:8081"
+    restart_policy: unless-stopped
