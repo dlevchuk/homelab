@@ -4,6 +4,10 @@
 
 The `thermal_cam` Ansible role deploys the Pi Zero dashboard for outage schedules and host telemetry, with a Raspberry Pi favicon marked **0** to distinguish it from Pi 5’s **5** favicon. The same dashboard collects and displays BME280 readings over SPI0.
 
+The dashboard serves HTML, CSS and JavaScript from `thermal-static/`.
+Settings updates, reboot, and shutdown require POST with an
+`application/json` object. Power requests use `{}`.
+
 On Pi Zero, click **Settings** to open a dialog over the current tab to edit the location coordinates, outage address or URL, service start date and optional birth date. **Infographics** uses the available page width and stacks its cards on narrow screens. On wide screens **Military** and **Birthday** sit side by side as equal-height cards. The **Military** card groups the counters from 19 February 2014, 24 February 2022 and the configured service start date. The separate **Birthday** section shows age, elapsed days and days until the next birthday using the configured birth date and Kyiv calendar dates. For 29 February birthdays, the countdown uses 28 February in non-leap years. The **Travel** panel shows visited countries and territories, coverage of seven regions, and expandable regional lists. The denominators are the 249 entries available in the picker. Grouping follows [UN M49](https://unstats.un.org/unsd/methodology/m49/overview/), with the Americas split into North and South America and the existing Taiwan code grouped in Asia. The panel’s **Edit List** button opens the same dialog at the country search. In **Settings**, search by Ukrainian or English name, add or remove countries, then save. The monthly calendar is on the **Power Outages & Services** tab below **Hours Without Power**. In **Host System**, expand **Pi Zero Boot History** to see the current boot and the latest retained journal entries. Previous durations cover the logged intervals.
 
 ## Camera archive

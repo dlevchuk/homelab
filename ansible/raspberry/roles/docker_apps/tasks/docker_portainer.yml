@@ -23,7 +23,7 @@
 - name: Setup Portainer (hub)
   community.docker.docker_container:
     name: portainer
-    image: portainer/portainer-ce:latest
+    image: "{{ portainer_image }}"
     command:
       - "--no-setup-token"
       - "--admin-password-file=/tmp/portainer_password"

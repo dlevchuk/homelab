@@ -1,2 +1,159 @@
-#  <-- variables associated with this role
 ---
+docker_app_catalog:
+  homepage:
+    tag: homepage
+    file: docker_homepage.yml
+    containers:
+      - name: homepage
+        enabled: "{{ enable_homepage | bool }}"
+  portainer:
+    file: docker_portainer.yml
+    containers:
+      - name: portainer
+        enabled: "{{ enable_portainer | bool }}"
+      - name: portainer_agent
+        enabled: "{{ enable_portainer_agent | bool }}"
+  dozzle:
+    file: docker_dozzle.yml
+    containers:
+      - name: dozzle
+        enabled: "{{ enable_dozzle | bool }}"
+      - name: dozzle-agent
+        enabled: "{{ enable_dozzle_agent | bool }}"
+  watchtower:
+    file: docker_watchtower.yml
+    containers:
+      - name: watchtower
+        enabled: "{{ enable_watchtower | bool }}"
+  uptime_kuma:
+    file: docker_uptime_kuma.yml
+    containers:
+      - name: uptime-kuma
+        enabled: "{{ enable_uptime_kuma | bool }}"
+  syncthing:
+    file: docker_syncthing.yml
+    containers:
+      - name: syncthing
+        enabled: "{{ enable_syncthing | bool }}"
+  speedtest:
+    file: docker_speedtest.yml
+    containers:
+      - name: speedtest
+        enabled: "{{ enable_speedtest | bool }}"
+  glances:
+    file: docker_glances.yml
+    containers:
+      - name: glances
+        enabled: "{{ enable_glances | bool }}"
+  adguard:
+    file: docker_adguard.yml
+    containers:
+      - name: adguardhome
+        enabled: "{{ enable_adguard | bool }}"
+  duplicati:
+    file: docker_duplicati.yml
+    containers:
+      - name: duplicati
+        enabled: "{{ enable_duplicati | bool }}"
+  thunderbird:
+    options:
+      image: ich777/thunderbird
+      env:
+        UID: "{{ docker_uid }}"
+        GID: "{{ docker_gid }}"
+        THUNDERBIRD_V: "latest"
+        THUNDERBIRD_LANG: "en-US"
+        TURBOVNC_PARAMS: "-securitytypes none"
+        CUSTOM_RES_W: "1280"
+        CUSTOM_RES_H: "768"
+        UMASK: "000"
+        DATA_PERM: "770"
+      volumes:
+        - "{{ docker_dir }}/thunderbird:/thunderbird"
+      ports:
+        - "9080:8080"
+      restart_policy: always
+    containers:
+      - name: Thunderbird
+        enabled: "{{ enable_thunderbird | bool }}"
+  freshrss:
+    options:
+      image: freshrss/freshrss:latest
+      env:
+        PUID: "{{ docker_uid }}"
+        PGID: "{{ docker_gid }}"
+        TZ: "{{ timezone }}"
+        CRON_MIN: "2,32"
+        ADMIN_EMAIL: "admin@example.net"
+        ADMIN_PASSWORD: "freshrss"  # pragma: allowlist secret
+        ADMIN_API_PASSWORD: "freshrss"  # pragma: allowlist secret
+      volumes:
+        - "{{ docker_dir }}/freshrss/data:/var/www/FreshRSS/data"
+        - "{{ docker_dir }}/freshrss/extensions:/var/www/FreshRSS/extensions"
+      ports:
+        - "9191:80"
+      restart_policy: unless-stopped
+    containers:
+      - name: freshrss
+        enabled: "{{ enable_freshrss | bool }}"
+  cronicle:
+    options:
+      image: bluet/cronicle-docker:latest
+      volumes:
+        - /var/run/docker.sock:/var/run/docker.sock
+      ports:
+        - "3012:3012"
+      restart_policy: always
+    containers:
+      - name: cronicle
+        enabled: "{{ enable_cronicle | bool }}"
+  homebridge:
+    options:
+      image: oznu/homebridge:latest
+      volumes:
+        - "{{ docker_dir }}/homebridge:/homebridge"
+      network_mode: host
+      env:
+        UID: "{{ docker_uid }}"
+        GID: "{{ docker_gid }}"
+        TZ: "{{ timezone }}"
+      restart_policy: always
+    containers:
+      - name: homebridge
+        enabled: "{{ enable_homebridge | bool }}"
+  music_assistant:
+    file: docker_music_assistant.yml
+    containers:
+      - name: music-assistant
+        enabled: "{{ enable_music_assistant | bool }}"
+  home_assistant:
+    file: docker_home_assistant.yml
+    containers:
+      - name: homeassistant
+        enabled: "{{ enable_home_assistant | bool }}"
+  hermes:
+    tag: hermes
+    file: docker_hermes.yml
+    containers:
+      - name: hermes
+        enabled: "{{ enable_hermes | bool }}"
+  beszel:
+    file: docker_beszel.yml
+    containers:
+      - name: beszel
+        enabled: "{{ enable_beszel | bool }}"
+      - name: beszel-agent
+        enabled: "{{ (enable_beszel_agent | bool) or (enable_beszel | bool) }}"
+  changedetection:
+    tag: changedetection
+    file: docker_changedetection.yml
+    containers:
+      - name: changedetection
+        enabled: "{{ enable_changedetection | bool }}"
+  gitea:
+    tag: gitea
+    managed: "{{ 'raspberry_pi4' in group_names }}"
+    file: docker_gitea.yml
+    containers:
+      - name: gitea
+        enabled: "{{ enable_gitea | bool }}"

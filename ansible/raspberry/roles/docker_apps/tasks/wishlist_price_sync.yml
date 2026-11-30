@@ -43,6 +43,7 @@
     key_file: "{{ wishlist_deploy_key }}"
     update: false
     accept_hostkey: false
+  become: true
   become_user: "{{ docker_user }}"
   when: enable_wishlist_price_sync | bool
 

@@ -1,8 +1,6 @@
 """LED commands commit only after SPI succeeds; brightness preserves source RGB."""
-import ast
+import importlib.util
 from pathlib import Path
-import threading
-import time
 import unittest
 from unittest.mock import Mock
 
@@ -11,14 +9,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'ansible/raspberry/roles/pi5_dash
 
 class LedCommands(unittest.TestCase):
     def setUp(self):
-        names = {'send_ws2813_pixels', 'rainbow_pixels', 'rainbow_loop', 'start_rainbow',
-                 'set_led_solid_color', 'turn_leds_off', 'set_led_brightness'}
-        tree = ast.parse(SCRIPT.read_text())
-        functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
-        self.ns = dict(spi=Mock(), hw_lock=threading.Lock(), led_lock=threading.RLock(),
-                       led_error=None, led_brightness=100, led_generation=0, led_current_mode='off',
-                       led_color=[0, 0, 0], BIT_0=0xC0, BIT_1=0xFC, threading=Mock(), time=time)
-        exec(compile(ast.Module(body=functions, type_ignores=[]), str(SCRIPT), 'exec'), self.ns)
+        spec = importlib.util.spec_from_file_location('pi5_dashboard', SCRIPT)
+        dashboard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dashboard)
+        self.assertIsNone(dashboard.spi)
+        self.assertIsNone(dashboard.gpio_req)
+        dashboard.spi = Mock()
+        dashboard.threading = Mock()
+        self.ns = vars(dashboard)
 
     def test_failed_transfer_keeps_previous_mode_and_color(self):
         self.ns['set_led_solid_color'](10, 20, 30)

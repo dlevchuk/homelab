@@ -1,10 +1,15 @@
 import os
 import sys
+from pathlib import Path
 
 import requests
 from html import escape
 from datetime import datetime, timedelta
 import pytz
+
+# The same parser is installed alongside thermal-web by the thermal_cam role.
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'ansible/raspberry/roles/thermal_cam/files'))
+from outage_slots import outage_ranges
 
 LOCATION_NAME = os.environ.get("LOCATION_NAME")
 OUTAGE_GROUP = os.environ.get("OUTAGE_GROUP") or "5.1"
@@ -58,34 +63,16 @@ def parse_schedule(data, date, group):
     midnight = datetime.combine(date, datetime.min.time())
     day_key = str(int(ukraine_tz.localize(midnight).timestamp()))
     slots = data["fact"]["data"][day_key][f"GPV{group}"]
-    if not isinstance(slots, dict) or set(slots) != {str(hour) for hour in range(1, 25)}:
-        raise ValueError("Expected a complete 24-hour schedule")
-
-    # The source numbers hours starting at 1 and marks the half hours without power.
-    outage_halves = {
-        "yes": (False, False),
-        "no": (True, True),
-        "first": (True, False),
-        "second": (False, True),
-        "maybe": (True, True),
-        "mfirst": (True, False),
-        "msecond": (False, True),
-    }
-    halves = [half for hour in range(1, 25) for half in outage_halves[slots[str(hour)]]]
     outages = []
-    start = None
-    for index, is_outage in enumerate([*halves, False]):
-        if is_outage and start is None:
-            start = ukraine_tz.localize(midnight + timedelta(minutes=30 * index))
-        elif not is_outage and start is not None:
-            end = ukraine_tz.localize(midnight + timedelta(minutes=30 * index))
-            outages.append({
-                "start_time": start.strftime("%H:%M"),
-                "end_time": end.strftime("%H:%M"),
-                "start": start,
-                "end": end,
-            })
-            start = None
+    for first, last in outage_ranges(slots):
+        start = ukraine_tz.localize(midnight + timedelta(minutes=30 * first))
+        end = ukraine_tz.localize(midnight + timedelta(minutes=30 * last))
+        outages.append({
+            "start_time": start.strftime("%H:%M"),
+            "end_time": end.strftime("%H:%M"),
+            "start": start,
+            "end": end,
+        })
     return outages
 
 

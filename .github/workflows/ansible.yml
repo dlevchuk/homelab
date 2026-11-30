@@ -39,7 +39,7 @@ env:
   SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}
   ZENROWS_API_KEY: ${{ secrets.ZENROWS_API_KEY }}
   WIFI_CONFIG: ${{ secrets.WIFI_CONFIG }}
-  ANSIBLE_HOST_KEY_CHECKING: "false"
+  ANSIBLE_HOST_KEY_CHECKING: "true"
 
 permissions:
   contents: read
@@ -63,47 +63,7 @@ jobs:
           AFTER: ${{ github.sha }}
           MANUAL_LIMIT: ${{ inputs.limit || 'all' }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          limit="$MANUAL_LIMIT"
-          tags=""
-
-          if [[ "$EVENT" == push ]]; then
-            limit=all
-            changed=$(mktemp)
-            if git merge-base --is-ancestor "$BEFORE" "$AFTER" 2>/dev/null &&
-               git diff --name-only --no-renames -z "$BEFORE" "$AFTER" -- ansible/raspberry .github/workflows/ansible.yml > "$changed"; then
-              pi5_dashboard=false
-              thermal_cam=false
-              shared=false
-              while IFS= read -r -d '' path; do
-                case "$path" in
-                  ansible/raspberry/roles/pi5_dashboard/*) pi5_dashboard=true ;;
-                  ansible/raspberry/roles/thermal_cam/*) thermal_cam=true ;;
-                  *) shared=true ;;
-                esac
-              done < "$changed"
-
-              # Missing or superseded runs can leave changes from an earlier push pending.
-              if [[ "$shared" == false ]] && { "$pi5_dashboard" || "$thermal_cam"; }; then
-                previous=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ansible.yml/runs" \
-                  -f branch=main -f event=push -f status=success -f head_sha="$BEFORE" \
-                  --jq '.total_count' 2>/dev/null) || previous=0
-                if [[ "$previous" =~ ^[1-9][0-9]*$ ]]; then
-                  hosts=()
-                  roles=()
-                  if "$pi5_dashboard"; then hosts+=(rpi-pi5); fi
-                  if "$thermal_cam"; then hosts+=(rpi-zero); roles+=(thermal_cam); fi
-                  if "$pi5_dashboard"; then roles+=(pi5_dashboard); fi
-                  limit=$(IFS=,; echo "${hosts[*]}")
-                  tags=$(IFS=,; echo "${roles[*]}")
-                fi
-              fi
-            fi
-            rm -f "$changed"
-          fi
-
-          printf 'limit=%s\ntags=%s\n' "$limit" "$tags" >> "$GITHUB_OUTPUT"
-          echo "Deploy limit: $limit; tags: ${tags:-all}"
+        run: bash scripts/ci/raspberry-deploy-scope.sh
 
       - name: Connect Tailscale
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
@@ -136,78 +96,7 @@ jobs:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           LIMIT: ${{ steps.scope.outputs.limit }}
           TAGS: ${{ steps.scope.outputs.tags }}
-        run: |
-          # Remove local config files that might conflict in CI
-          rm -f ansible/raspberry/group_vars/all
-          rm -f ansible/raspberry/hosts
-
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ansible
-          chmod 600 ~/.ssh/id_ansible
-
-          # public key is used by the common role (authorized_key on every Pi)
-          ssh-keygen -y -f ~/.ssh/id_ansible > ~/.ssh/id_ansible.pub
-          echo "SSH_PUBLIC_KEY=$(cat ~/.ssh/id_ansible.pub)" >> "$GITHUB_ENV"
-
-          PI4_PORT="${REMOTE_PORT:-7722}"
-          ZERO_PORT="${THERMAL_REMOTE_PORT:-22}"
-          PI5_PORT="${PI5_REMOTE_PORT:-22}"
-          SSH_USER="${REMOTE_USER:-pi}"
-
-          touch ~/.ssh/known_hosts
-          if [[ -z "$TAGS" || ",$LIMIT," == *",rpi-pi4,"* ]]; then
-            ssh-keyscan -T 5 -p "$PI4_PORT" -H "$REMOTE_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-          fi
-          if [[ -z "$TAGS" || ",$LIMIT," == *",rpi-zero,"* ]]; then
-            ssh-keyscan -T 5 -p "$ZERO_PORT" -H "$THERMAL_REMOTE_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-          fi
-          if [[ -z "$TAGS" || ",$LIMIT," == *",rpi-pi5,"* ]]; then
-            ssh-keyscan -T 5 -p "$PI5_PORT" -H "$PI5_REMOTE_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-          fi
-          chmod 600 ~/.ssh/known_hosts
-
-          # Dynamic inventory: only reachable Pis are added.
-          # Groups are always declared (maybe empty), so plays for an offline
-          # host are skipped with a warning instead of failing the workflow.
-          : > hosts.ini
-          add_host() {
-            local group="$1" name="$2" host="$3" port="$4"
-            echo "[$group]" >> hosts.ini
-            if [[ -n "$TAGS" && ",$LIMIT," != *",$name,"* ]]; then
-              echo ""
-              return
-            fi
-            if [ -n "$host" ] && nc -z -w 5 "$host" "$port" >/dev/null 2>&1; then
-              echo "$name ansible_host=$host ansible_port=$port" >> hosts.ini
-              echo "OK: $name ($host:$port) reachable"
-            else
-              if [[ -n "$TAGS" ]]; then
-                echo "::error::$name is unreachable for scoped deployment"
-                exit 1
-              fi
-              echo "::warning::$name ($host:$port) is unreachable, skipping"
-            fi
-            echo "" >> hosts.ini
-          }
-
-          add_host raspberry_pi4   rpi-pi4  "$REMOTE_HOST"         "$PI4_PORT"
-          add_host raspberry_zero  rpi-zero "$THERMAL_REMOTE_HOST" "$ZERO_PORT"
-          add_host raspberry_pi5   rpi-pi5  "$PI5_REMOTE_HOST"     "$PI5_PORT"
-
-          {
-            echo "[raspberry:children]"
-            echo "raspberry_pi4"
-            echo "raspberry_zero"
-            echo "raspberry_pi5"
-            echo ""
-            echo "[raspberry:vars]"
-            echo "ansible_user=${SSH_USER}"
-            echo "ansible_python_interpreter=/usr/bin/python3"
-          } >> hosts.ini
-
-          echo "--- hosts.ini ---"
-          cat hosts.ini
+        run: bash scripts/ci/raspberry-deploy-inventory.sh
 
       - name: Run Ansible playbook
         env:
@@ -227,15 +116,18 @@ jobs:
           if [[ -n "$TAGS" ]]; then
             extra+=(--tags "$TAGS")
           fi
+          export ANSIBLE_SSH_ARGS="$ANSIBLE_SSH_ARGS -o UserKnownHostsFile=$RUNNER_TEMP/raspberry-ssh/known_hosts"
           ansible-playbook ansible/raspberry/site.yml \
-            -i hosts.ini \
-            --private-key=~/.ssh/id_ansible \
+            -i "$RUNNER_TEMP/raspberry-hosts.ini" \
+            -e "ansible_ssh_private_key_file=$RUNNER_TEMP/raspberry-ssh/id_ansible" \
+            -e "ansible_user=${REMOTE_USER:-pi}" \
             --limit "$LIMIT" \
             "${extra[@]}"
 
       - name: Cleanup SSH Key & Inventory
         if: always()
-        run: rm -f ~/.ssh/id_ansible ~/.ssh/id_ansible.pub hosts.ini
+        run: |
+          rm -f "$RUNNER_TEMP/raspberry-ssh/"{id_ansible,id_ansible.pub,known_hosts} "$RUNNER_TEMP/raspberry-hosts.ini"
 
       - name: Notify Telegram on failure
         if: failure()

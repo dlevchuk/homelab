@@ -43,6 +43,20 @@ diff or the previous commit has no successful push deployment. A scoped
 deployment fails if a selected host is offline, so a later push can fall back
 to the full playbook.
 
+Pull requests changing the Raspberry Pi playbook or its deployment scripts
+run a syntax check, the basic ansible-lint profile, ShellCheck, and yamllint.
+Shell templates are rendered with fixture values before ShellCheck runs.
+The lint check allows the role variable names used by the existing inventory.
+The deploy workflow uses a generated inventory under the runner's temporary
+directory and checks SSH host keys collected over Tailscale during setup.
+
+### Docker image updates
+
+Renovate is configured to propose image and digest changes in Raspberry Pi
+Ansible YAML and Dockerfiles. Review ARM architecture support and release notes
+before merging. The configuration needs an active Renovate installation.
+Switch off Watchtower after the managed images are pinned and verified on the Pi.
+
 Manual run of a single Pi from GitHub: Actions → `Run Ansible Playbook` → Run workflow → `limit` (`rpi-pi4`, `rpi-zero`, `rpi-pi5`). Tick `check` for a dry-run (`--check --diff`, nothing is changed on the hosts). Shell/command tasks are skipped in check mode, so treat the result as a preview, not a guarantee.
 
 Pi 4 runs Trixie arm64. Its existing FAT boot partition is mounted at
@@ -55,6 +69,41 @@ Deployment is configured via `tailscale/github-action`, giving CI access to the 
 - **OAuth Credentials**: `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET` (tag `tag:ci`)
 
 Secrets for the Pis (Telegram, Supabase, proxy keys) are passed to Ansible as environment variables from GitHub Secrets and written to `600` env files on the hosts, never stored in git.
+
+### Recover a deployment without GitHub Secrets
+
+Create an Ansible Vault file from the original secret sources using
+`ansible-vault create /path/to/raspberry.vault.yml`. Use the Ansible variable
+names below. The encrypted file can be supplied directly to the existing
+playbook.
+
+| Credential | Ansible variables |
+| --- | --- |
+| Telegram token | `outage_notify_bot_token`, `docker_backup_bot_token`, `changedetection_telegram_token` |
+| Telegram destination | `outage_notify_chat_id`, `docker_backup_chat_id`, `changedetection_telegram_chat_id` |
+| Supabase | `thermal_supabase_url`, `thermal_supabase_key` |
+| Outage proxies | `thermal_scraper_api_key`, `thermal_zenrows_api_key` |
+| Wi-Fi config | `vault_wifi_config_by_host` (mapping from inventory host to its Wi-Fi config), or `wifi_config_raw` for a shared JSON string or mapping |
+| Application credentials | `changedetection_api_key`, `portainer_admin_password`, `beszel_agent_key` |
+
+```bash
+ansible-playbook -i ansible/raspberry/hosts ansible/raspberry/site.yml \
+  --limit rpi-zero --check --ask-vault-pass \
+  -e @/path/to/raspberry.vault.yml \
+  -e "ansible_ssh_private_key_file=$HOME/.ssh/raspberry"
+```
+
+Keep a copy of the repo and encrypted file outside GitHub, and store the vault
+password separately in a password manager. Keep a separate recovery copy of
+the deployment SSH key and a way to obtain Tailscale access. To bring GitHub CI
+back, recreate its Tailscale OAuth credentials and restore the workflow secrets
+from their sources or the vault. Verify the vault password and a local dry run
+before relying on the backup.
+
+For the local macOS vault, replace `--ask-vault-pass` with
+`--vault-password-file scripts/raspberry-vault-password.sh`. The helper reads
+the `homelab-raspberry-ansible-vault` item from the current user's Keychain.
+If Keychain is unavailable, the same password can be entered at the Vault prompt.
 
 ### Required GitHub Secrets
 

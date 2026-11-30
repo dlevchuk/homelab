@@ -12,7 +12,7 @@
 - name: Setup Beszel hub
   community.docker.docker_container:
     name: beszel
-    image: henrygd/beszel:latest
+    image: "{{ beszel_image }}"
     volumes:
       - "{{ docker_dir }}/beszel/data:/beszel_data"
     ports:
@@ -25,7 +25,7 @@
 - name: Setup Beszel agent
   community.docker.docker_container:
     name: beszel-agent
-    image: henrygd/beszel-agent:latest
+    image: "{{ beszel_agent_image }}"
     network_mode: host
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

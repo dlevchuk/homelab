@@ -217,7 +217,7 @@ if is_ap_active; then
         log "Client networks still unavailable. Restoring AP..."
         ensure_ap_profile
         $NMCLI connection up id "$AP_CON_NAME" >/dev/null 2>&1 || true
-        echo "$(date +%s)" > "$PROBE_FILE"
+        date +%s > "$PROBE_FILE"
         exit 0
     fi
 fi

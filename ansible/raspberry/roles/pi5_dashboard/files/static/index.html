@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Raspberry Pi 5</title>
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon-pi5-v3.ico"><link rel="apple-touch-icon" href="/favicon-pi5-v2.png">
+  <link rel="stylesheet" href="/static/pinout.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <header>
+    <div class="header-title">
+      <h1>Raspberry Pi 5</h1>
+      <span class="badge" id="connection-status" role="status" __HARDWARE_HIDDEN__>Updating…</span>
+    </div>
+
+    <nav class="dashboard-nav" aria-label="Dashboard pages">
+      <a href="/" __SERVICES_CURRENT__>Services</a>
+      <a href="/sensors" __HARDWARE_CURRENT__>Sensors & Pins</a>
+    </nav>
+  </header>
+
+  <main class="services-grid" id="services-page" __SERVICES_HIDDEN__>
+    <div class="availability-overview stale">
+      <strong id="availability-summary" role="status">Waiting for checks</strong>
+      <ul id="availability-outages" hidden></ul>
+      <details class="availability-journal">
+        <summary>Outage log · 24 h</summary>
+        <ul id="availability-journal"><li>Loading…</li></ul>
+      </details>
+    </div>
+    <p class="power-note" id="services-status" role="status">Loading…</p>
+    <section class="service-section" aria-labelledby="infrastructure-title">
+      <h2 id="infrastructure-title">Infrastructure</h2>
+      <ul class="service-list" id="infrastructure"></ul>
+    </section>
+    <section class="service-section" aria-labelledby="applications-title">
+      <h2 id="applications-title">Applications</h2>
+      <ul class="service-list" id="applications"></ul>
+    </section>
+    <aside class="dashboard-widgets">
+      <section class="host-section" aria-labelledby="resources-title">
+        <h2 id="resources-title">Pi 5 Status</h2>
+        <div class="host-card">
+          <dl class="resource-list">
+            <div class="resource-tile">
+              <dt>CPU</dt>
+              <dd class="resource-ring" id="host-cpu-ring"><span id="host-cpu" class="resource-value">—</span></dd>
+            </div>
+            <div class="resource-tile">
+              <dt>RAM</dt>
+              <dd class="resource-ring" id="host-ram-ring"><span id="host-ram" class="resource-value">—</span></dd>
+              <dd id="host-ram-capacity" class="resource-capacity"></dd>
+            </div>
+            <div class="resource-tile">
+              <dt>Disk /</dt>
+              <dd class="resource-ring" id="host-disk-ring"><span id="host-disk" class="resource-value">—</span></dd>
+              <dd id="host-disk-capacity" class="resource-capacity"></dd>
+            </div>
+          </dl>
+          <dl class="host-summary">
+            <div><dt>Uptime</dt><dd id="host-uptime" class="resource-value">—</dd></div>
+            <div><dt>Load Average <small>(1 / 5 / 15 min)</small></dt><dd id="host-load" class="resource-value">—</dd></div>
+          </dl>
+          <div class="host-history">
+            <h3>Last Hour</h3>
+            <figure class="history-chart"><figcaption>CPU</figcaption><div id="host-cpu-history" class="history-bars" role="img" aria-label="CPU history"></div></figure>
+            <figure class="history-chart"><figcaption>RAM</figcaption><div id="host-ram-history" class="history-bars" role="img" aria-label="RAM history"></div></figure>
+            <div class="history-scale"><span>−60 min</span><span>−30 min</span><span>Now</span></div>
+            <p id="host-history-peaks" class="history-peaks" hidden></p>
+            <p id="host-history-empty" class="resource-freshness">Collecting data…</p>
+          </div>
+          <p id="host-freshness" class="resource-freshness" role="status" hidden></p>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="bookmarks-title">
+        <div class="card-head"><h2 id="bookmarks-title">Bookmarks</h2></div>
+        <div id="dashboard-bookmarks"></div>
+      </section>
+    </aside>
+  </main>
+
+  <main class="main-grid" __HARDWARE_HIDDEN__>
+    <!-- Left column: Device controls -->
+    <section class="col sensor-column" aria-labelledby="sensor-controls-title">
+      <h2 id="sensor-controls-title">Device Controls</h2>
+      <div id="control-status" role="status"></div>
+
+      <!-- HC-SR505 Motion Sensor -->
+      <div class="card">
+        <div class="card-head">
+          <h2>HC-SR505 Motion Sensor</h2>
+          <label class="switch-label">
+            <span>Auto Alarm</span>
+            <label class="switch">
+              <input type="checkbox" id="chk-auto-alarm" onchange="toggleAutoAlarm(this.checked)">
+              <span class="slider"></span>
+            </label>
+          </label>
+        </div>
+
+        <div class="pir-banner" id="pir-banner">
+          <div class="pir-status-txt">
+            <div class="pir-pulse"></div>
+            <span id="pir-text">Checking…</span>
+          </div>
+          <span style="font-size:12px; color:var(--text-dim);">Pin 22 (GPIO 25)</span>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-label">This session</span>
+            <span class="stat-val" id="stat-pir-count">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Last motion</span>
+            <span class="stat-val" id="stat-pir-last" style="font-size:14px">-</span>
+          </div>
+        </div>
+        <details class="motion-history" id="motion-history" ontoggle="loadMotionHistory()">
+          <summary>Motion History</summary>
+          <div class="history-tools"><label>Period <select id="history-period" onchange="loadMotionHistory()"><option value="hour">Last hour</option><option value="today">Today</option></select></label><span id="history-count"></span></div>
+          <div id="motion-chart" role="img" aria-label="Motion activity"></div>
+          <p class="power-note">Latest 20 events shown · up to 1,000 stored</p>
+          <ol id="pir-history"><li>Loading history…</li></ol>
+        </details>
+      </div>
+
+      <div class="card led-card">
+        <div class="card-head"><h2>WS2813-2 Addressable LEDs</h2></div>
+        <p class="power-note" id="led-hardware-status"></p>
+        <div class="led-overview"><div class="led-preview" id="led-preview"></div>
+          <div><strong id="led-mode-label">Off</strong><p>2 LEDs · SPI / Pin 19</p></div></div>
+        <label class="brightness-control" for="led-brightness">Brightness <output id="brightness-value">100%</output></label>
+        <input type="range" id="led-brightness" min="0" max="100" value="100" oninput="document.getElementById('brightness-value').textContent=this.value+'%'" onchange="setBrightness(Number(this.value))">
+        <div id="led-control-status" role="status"></div>
+        <div class="led-presets" aria-label="LED modes">
+          <button data-led-mode="rainbow" onclick="setLedMode('rainbow')">Rainbow</button>
+          <button data-led-color="0,255,0" onclick="setLedColor(0,255,0)">Green</button>
+          <button data-led-color="0,120,255" onclick="setLedColor(0,120,255)">Blue</button>
+          <button data-led-color="255,0,0" onclick="setLedColor(255,0,0)">Red</button>
+          <button data-led-color="255,180,0" onclick="setLedColor(255,180,0)">Yellow</button>
+          <button data-led-color="200,0,255" onclick="setLedColor(200,0,255)">Purple</button>
+          <button data-led-color="200,200,200" onclick="setLedColor(200,200,200)">White</button>
+          <button data-led-mode="off" onclick="setLedMode('off')">Turn Off</button>
+        </div>
+      </div>
+
+      <!-- MH-FMD Buzzer -->
+      <div class="card">
+        <div class="card-head">
+          <h2>MH-FMD Buzzer</h2>
+          <span style="font-size:12px; color:var(--text-dim)">Pin 18 (GPIO 24)</span>
+        </div>
+        <p class="power-note" id="buzzer-hardware-status"></p>
+        <div class="btn-row">
+          <button class="btn-green" onclick="triggerBuzzer('beep')">Short Beep</button>
+          <button class="btn-caution" onclick="triggerBuzzer('alarm')">Siren</button>
+        </div>
+      </div>
+
+      <!-- SC1148 Active Cooler -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Active Cooler SC1148</h2>
+          <span style="font-size:12px; color:var(--text-dim)">PWM Pin 12 (GPIO 18)</span>
+        </div>
+        <div class="fan-power"><span>Fan status</span><strong id="fan-power-state">Unknown</strong></div>
+        <p class="power-note">Based on tachometer and PWM readings</p>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-label">CPU temperature</span>
+            <span class="stat-val" id="fan-temp">-</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Fan level</span>
+            <span class="stat-val" id="fan-state">-</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">PWM (0-255)</span>
+            <span class="stat-val" id="fan-pwm">-</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Speed (RPM)</span>
+            <span class="stat-val" id="fan-rpm">-</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="fan-auto" onclick="setFan('auto')" disabled>Auto</button>
+          <button id="fan-on" class="btn-green" onclick="setFan(true)" disabled>Full Speed</button>
+          <button id="fan-off" class="btn-caution" onclick="setFan(false)" disabled>Turn Off</button>
+        </div>
+        <p class="power-note">Auto follows the OS temperature curve. Manual controls are temporary and thermal protection stays active.</p>
+        <div id="fan-control-status" role="status"></div>
+      </div>
+
+    </section>
+
+    <!-- Right column: Wiring and 40-pin pinout -->
+    <section class="col sensor-column" aria-labelledby="sensor-wiring-title">
+      <h2 id="sensor-wiring-title">Wiring & GPIO</h2>
+      <div class="card">
+        <div class="wiring-heading">
+          <p>Select a module or pin to highlight its connections.</p>
+          <label><input type="checkbox" id="show-all-pins" onchange="renderPinout()"> Show all 40 pins</label></div>
+        <div class="wiring-panel">
+          <div class="circuit-wrap">
+
+          <div class="pinout-container">
+            <div class="pinout-header">
+              <div class="pinout-logo">
+                <span></span><span></span><span></span>
+                <span></span><span></span><span></span>
+                <span></span><span></span><span></span>
+              </div>
+              <div>
+                <div class="pinout-title">Raspberry Pi 5</div>
+                <div class="pinout-subtitle">Physical pin · BCM GPIO · state</div>
+              </div>
+            </div>
+
+            <div class="pinout-board" id="pinout-board">
+              <!-- Rendered by JavaScript -->
+            </div>
+
+            <div id="pin-info-bar">
+              <span id="pin-info-text">💡 Hover over or select a pin for details</span>
+              <span id="pin-legend" style="font-size:10px;opacity:0.8;display:flex;gap:6px">
+                <span style="color:var(--pin-5v)">● 5V</span>
+                <span style="color:var(--pin-3v3)">● 3.3V</span>
+                <span style="color:var(--pin-gpio)">● GPIO</span>
+                <span style="color:var(--pin-i2c)">● I2C/UART/PCM</span>
+              </span>
+            </div>
+          </div>
+
+            <!-- Breadboard + Modules -->
+            <div class="breadboard-wrap">
+              <div class="breadboard">
+                <div class="bb-title">MB-102 Breadboard</div>
+
+                <!-- YwRobot Power Module (spans full width) -->
+                <div class="ywrobot-card">
+                  <div class="ywrobot-title">
+                    YwRobot 545043 Power Module
+                  </div>
+                  <div class="ywrobot-rails">
+                    <div class="ywrobot-rail r5v">
+                      <div class="bb-mod-dot dot-red"></div>
+                      +5 V output → red breadboard rail
+                    </div>
+                    <div class="ywrobot-rail rgnd">
+                      <div class="bb-mod-dot dot-black"></div>
+                      GND → blue ground rail
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Power Rails -->
+                <div style="margin-top:8px;">
+                  <div class="bb-rail rail-5v">
+                    <span class="bb-rail-label">+5V</span>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <span class="bb-rail-desc">Powers: SC1148, MH-FMD, WS2813, HC-SR505</span>
+                  </div>
+                  <div class="bb-rail rail-gnd">
+                    <span class="bb-rail-label">GND</span>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <span class="bb-rail-desc">Shared ground with Pi 5 · pin 20</span>
+                  </div>
+                </div>
+
+                <!-- Module Cards -->
+                <div class="bb-modules">
+
+                  <!-- SC1148 Active Cooler -->
+                  <div class="bb-module" data-device="fan">
+                    <button class="bb-mod-title module-select" type="button" onclick="selectModule('fan')">SC1148 Active Cooler</button>
+                    <details class="module-details"><summary>Power and wiring</summary>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-red"></div>
+                      <span>Red · +5 V ← YwRobot +5 V rail</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-black"></div>
+                      <span>Black · GND ← shared rail (Pi 5 pin 20)</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-blue"></div>
+                      <span>Blue · PWM ← physical pin 12 (GPIO18)</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-yellow"></div>
+                      <span>Yellow · Tach → physical pin 16 (GPIO23)</span>
+                    </div>
+                    <p class="power-note">Disconnect power from Pi 5 and the breadboard before wiring.</p>
+                    </details>
+                  </div>
+
+                  <!-- MH-FMD Buzzer -->
+                  <div class="bb-module" data-device="buzzer">
+                    <button class="bb-mod-title module-select" type="button" onclick="selectModule('buzzer')">MH-FMD Buzzer</button>
+                    <details class="module-details"><summary>Power and wiring</summary>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-red"></div>
+                      <span>+ ← +5 V rail</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-black"></div>
+                      <span>GND ← GND rail</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-blue"></div>
+                      <span>I/O ← Pin 18 (GPIO 24)</span>
+                    </div>
+                    </details>
+                  </div>
+
+                  <!-- WS2813-2 LEDs -->
+                  <div class="bb-module" data-device="led">
+                    <button class="bb-mod-title module-select" type="button" onclick="selectModule('led')">WS2813-2 LED × 2</button>
+                    <details class="module-details"><summary>Power and wiring</summary>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-red"></div>
+                      <span>+5V ← +5 V rail</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-black"></div>
+                      <span>GND ← GND rail</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-purple"></div>
+                      <span>DIN ← Pin 19 (SPI MOSI)</span>
+                    </div>
+                    <div class="vled-row">
+                      <div class="vled" id="vled-0" title="LED 1"></div>
+                      <div class="vled" id="vled-1" title="LED 2"></div>
+                    </div>
+                    </details>
+                  </div>
+
+                  <!-- HC-SR505 PIR -->
+                  <div class="bb-module" data-device="pir" id="pir-module-card">
+                    <button class="bb-mod-title module-select" type="button" onclick="selectModule('pir')">HC-SR505 PIR</button>
+                    <details class="module-details"><summary>Power and wiring</summary>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-red"></div>
+                      <span>+ ← +5 V rail</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-black"></div>
+                      <span>GND ← GND rail (middle pin)</span>
+                    </div>
+                    <div class="bb-mod-row">
+                      <div class="bb-mod-dot dot-green"></div>
+                      <span>OUT → Pin 22 (GPIO 25)</span>
+                    </div>
+                    <div style="margin-top:5px; font-size:9px; color:var(--text-dim);" id="pir-module-status">
+                      ⬤ Waiting…
+                    </div>
+                    </details>
+                  </div>
+
+                </div><!-- /bb-modules -->
+              </div><!-- /breadboard -->
+              <p style="font-size:12px;color:var(--text-dim)">🔋 RTC battery → dedicated J5 / BAT connector</p>
+            </div><!-- /breadboard-wrap -->
+          </div><!-- /circuit-wrap -->
+        </div><!-- /wiring-panel -->
+
+
+
+      </div><!-- /card -->
+    </section><!-- /right col -->
+  </main>
+
+  <script src="/static/pinout.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

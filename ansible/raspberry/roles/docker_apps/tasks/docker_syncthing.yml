@@ -2,7 +2,7 @@
 - name: Setup Syncthing
   community.docker.docker_container:
     name: syncthing
-    image: lscr.io/linuxserver/syncthing:latest
+    image: "{{ syncthing_image }}"
     env:
       PUID: "{{ docker_uid }}"
       PGID: "{{ docker_gid }}"

@@ -32,7 +32,7 @@
 - name: Setup Speedtest
   community.docker.docker_container:
     name: speedtest
-    image: lscr.io/linuxserver/speedtest-tracker:latest
+    image: "{{ speedtest_image }}"
     env:
       PUID: "{{ docker_uid }}"
       PGID: "{{ docker_gid }}"

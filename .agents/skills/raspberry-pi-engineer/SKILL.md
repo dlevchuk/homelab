@@ -2,7 +2,7 @@
 name: raspberry-pi-engineer
 description: >-
   Розробляй і підтримуй Raspberry Pi homelab цього проєкту: Ansible, Docker,
-  systemd, Tailscale, NetworkManager, GPIO/SPI, thermal dashboard, моніторинг
+  systemd, Tailscale, NetworkManager, GPIO/SPI, thermal_cam, pi5_dashboard, моніторинг
   та відновлення після перебоїв живлення. Використовуй для конфігурації,
   діагностики та змін сервісів Pi 4, Pi 5 і Zero 2 W та їхніх датчиків.
   Не застосовуй до незалежних Windows/WSL задач або загальних Linux питань.
@@ -39,6 +39,8 @@ description: >-
 - Мережа: `docs/wifi.md`, роль `wifi`.
 - Камера/сенсори: `docs/thermal-camera.md`, роль `thermal_cam`.
 - Backup/носії: `docs/backup-restore.md`; журнали: `docs/logging.md`.
-- Dashboard/assistant: `docs/glance.md`, `docs/hermes.md`.
+- Pi 5 dashboard: `docs/pi5-dashboard.md`, роль `pi5_dashboard` (контейнер і host helper).
+- Pi 4 Homepage та спільний каталог сервісів: `docs/glance.md`, роль `docker_apps`.
+- Hermes: `docs/hermes.md`.
 - Перебої: `docs/outage-notify.md`, `docs/power-alerts.md`.
 - Wishlist: `docs/wishlist.md`.

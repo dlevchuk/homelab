@@ -30,7 +30,10 @@
     restart_policy: unless-stopped
     volumes:
       - "{{ docker_dir }}/changedetection:/datastore"
-    ports: "{{ ['127.0.0.1:' ~ changedetection_port ~ ':5000'] + ([changedetection_tailscale_ip.stdout | trim ~ ':' ~ changedetection_port ~ ':5000'] if changedetection_tailscale_enabled else []) }}"
+    ports: >-
+      {{ ['127.0.0.1:' ~ changedetection_port ~ ':5000'] +
+         ([changedetection_tailscale_ip.stdout | trim ~ ':' ~ changedetection_port ~ ':5000']
+         if changedetection_tailscale_enabled else []) }}
     env:
       TZ: "{{ timezone }}"
       BASE_URL: "{{ changedetection_public_url }}"
@@ -80,9 +83,15 @@
     - changedetection_api_key | length > 0
     - changedetection_telegram_token | length > 0
     - changedetection_telegram_chat_id | length > 0
-    - ('tgram://' ~ changedetection_telegram_token ~ '/' ~ changedetection_telegram_chat_id) not in (changedetection_notifications.json.notification_urls | default([]))
+    - >-
+      ('tgram://' ~ changedetection_telegram_token ~ '/' ~ changedetection_telegram_chat_id)
+      not in (changedetection_notifications.json.notification_urls | default([]))
 
 - name: Bootstrap instructions
   ansible.builtin.debug:
-    msg: "Open {{ changedetection_public_url if changedetection_tailscale_enabled else 'http://localhost:' ~ changedetection_port ~ ' through an SSH tunnel' }}, set UI password, copy Settings / API key to CHANGEDETECTION_API_KEY, then rerun to configure Telegram. See docs/wishlist.md."
+    msg: >-
+      Open {{ changedetection_public_url if changedetection_tailscale_enabled
+      else 'http://localhost:' ~ changedetection_port ~ ' through an SSH tunnel' }},
+      set UI password, copy Settings / API key to CHANGEDETECTION_API_KEY,
+      then rerun to configure Telegram. See docs/wishlist.md.
   when: changedetection_api_key | length == 0

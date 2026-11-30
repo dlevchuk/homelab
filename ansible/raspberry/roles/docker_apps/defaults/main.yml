@@ -126,3 +126,14 @@ wishlist_deploy_key: /home/pi/.ssh/wishlist_prices
 enable_gitea: false
 gitea_image: docker.gitea.com/gitea:1.27.3-rootless
 gitea_port: 3030
+
+# Image references can be pinned per host inventory group.
+homepage_image: ghcr.io/gethomepage/homepage:latest
+uptime_kuma_image: louislam/uptime-kuma:latest
+dozzle_image: amir20/dozzle:latest
+portainer_image: portainer/portainer-ce:latest
+beszel_image: henrygd/beszel:latest
+beszel_agent_image: henrygd/beszel-agent:latest
+syncthing_image: lscr.io/linuxserver/syncthing:latest
+speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest
+glances_image: nicolargo/glances:latest-full

@@ -1,11 +1,16 @@
 """Offline regression checks: python3 -m unittest discover -s tests -v."""
-import ast
+import importlib
+from io import BytesIO
+from email.message import Message
+import os
+import sqlite3
+import sys
 from pathlib import Path
 import shlex
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 WIFI = ROOT / 'ansible/raspberry/roles/wifi/templates/wifi-fallback.sh.j2'
@@ -16,13 +21,6 @@ THERMAL = ROOT / 'ansible/raspberry/roles/thermal_cam/files/thermal_web.py'
 def shell_function(source, name):
     start = source.index(name + '() {')
     return source[start:source.index('\n}', start) + 2]
-
-
-def python_def(path, name, namespace):
-    tree = ast.parse(path.read_text())
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
-    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), namespace)
-    return namespace[name]
 
 
 class WifiTests(unittest.TestCase):
@@ -105,45 +103,96 @@ class BackupTests(unittest.TestCase):
 
 
 class ThermalTests(unittest.TestCase):
-    def test_database_connections_close_after_success_and_failure(self):
-        import os
-        import sqlite3
-        import threading
-        from contextlib import contextmanager
-        tree = ast.parse(THERMAL.read_text())
-        node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'ThermalDB')
-        namespace = dict(os=os, sqlite3=sqlite3, threading=threading, contextmanager=contextmanager)
-        exec(compile(ast.Module(body=[node], type_ignores=[]), str(THERMAL), 'exec'), namespace)
-        with tempfile.TemporaryDirectory() as directory:
-            db = namespace['ThermalDB'](str(Path(directory) / 'test.db'))
-            with db._connect() as connection:
-                connection.execute('SELECT 1')
-            with self.assertRaises(sqlite3.ProgrammingError):
-                connection.execute('SELECT 1')
-            with self.assertRaises(RuntimeError):
-                with db._connect() as failed_connection:
-                    raise RuntimeError('simulated request failure')
-            with self.assertRaises(sqlite3.ProgrammingError):
-                failed_connection.execute('SELECT 1')
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.state = Path(directory.name)
+        self.addCleanup(sys.path.remove, str(THERMAL.parent))
+        sys.path.insert(0, str(THERMAL.parent))
+        with patch.dict(os.environ, {
+            'THERMAL_REC_DIR': directory.name,
+            'THERMAL_DB_PATH': str(self.state / 'thermal.db'),
+            'THERMAL_BME_ONLY': '0',
+        }):
+            self.addCleanup(sys.modules.pop, 'thermal_web', None)
+            self.addCleanup(sys.modules.pop, 'thermal_outage', None)
+            self.web = importlib.import_module('thermal_web')
+            self.outage = importlib.import_module('thermal_outage')
 
-    def test_failed_fetch_never_overwrites_daily_outage(self):
-        from datetime import datetime
-        import re
-        import threading
+    def test_database_connections_close_after_success_and_failure(self):
+        db = self.web.ThermalDB(str(self.state / 'test.db'))
+        with db._connect() as connection:
+            connection.execute('SELECT 1')
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute('SELECT 1')
+        with self.assertRaises(RuntimeError):
+            with db._connect() as failed_connection:
+                raise RuntimeError('simulated request failure')
+        with self.assertRaises(sqlite3.ProgrammingError):
+            failed_connection.execute('SELECT 1')
+
+    def test_chernihiv_failure_returns_unavailable_and_preserves_history(self):
         db = Mock()
-        namespace = dict(
-            time=Mock(time=lambda: 1000), get_kyiv_now=lambda: datetime(2026, 11, 12, 12),
-            OUTAGE_CACHE_LOCK=threading.Lock(), OUTAGE_FETCH_LOCK=threading.Lock(),
-            CHERNIHIV_OUTAGE_GROUP='', OUTAGE_CACHE={'data': None}, _outage_cache_valid=lambda *args: False,
-            determine_outage_url=lambda *args: ('https://example.test', 'home'),
-            reverse_geocode_location=lambda *args: {}, fetch_energy_html=lambda *args: '',
-            re=re, _recompute_outage_status=lambda data, now: data,
-            save_outage_cache=lambda: None, thermal_db=db,
-        )
-        fetch = python_def(THERMAL, 'fetch_outage_data', namespace)
-        result = fetch(50, 30)
+        with patch.multiple(
+            self.outage, CHERNIHIV_OUTAGE_GROUP='1.1',
+            determine_outage_url=Mock(return_value=('https://chernigiv.energy-ua.info/grafik/sample', 'sample')),
+            reverse_geocode_location=Mock(return_value={}),
+            fetch_chernihiv_periods=Mock(side_effect=OSError('source offline')),
+        ):
+            result = self.outage.fetch_outage_data(50, 30, record_daily=db.upsert_outage_daily)
         self.assertFalse(result['ok'])
         db.upsert_outage_daily.assert_not_called()
+
+    def test_time_sync_requires_successful_yes(self):
+        for status, stdout, expected in [(0, 'yes\n', True), (1, 'yes\n', False), (0, 'no\n', False)]:
+            with self.subTest(status=status, stdout=stdout):
+                with patch.object(self.web.subprocess, 'run', return_value=Mock(returncode=status, stdout=stdout)):
+                    self.assertEqual(self.web.time_synced(), expected)
+        with patch.object(self.web.subprocess, 'run', side_effect=OSError):
+            self.assertFalse(self.web.time_synced())
+
+    def test_mutation_routes_require_post_with_json(self):
+        handler = self.web.Handler.__new__(self.web.Handler)
+        handler.send_response = Mock()
+        handler.send_header = Mock()
+        handler.end_headers = Mock()
+        handler._json = Mock()
+        handler._update_settings = Mock()
+        handler.connection = Mock()
+        handler.headers = Message()
+        handler.headers['Content-Type'] = 'text/plain'
+        with patch.object(self.web.threading, 'Thread') as worker:
+            for path in sorted(self.web.JSON_WRITE_PATHS):
+                with self.subTest(path=path):
+                    handler.path = path
+                    handler.do_GET()
+                    handler.send_response.assert_called_with(405)
+                    handler.do_POST()
+                    handler._json.assert_called_with({'error': 'Content-Type must be application/json.'}, 415)
+            worker.assert_not_called()
+        handler._update_settings.assert_not_called()
+
+        payload = b'{"birthday":"","visited_countries":"UA"}'
+        handler.path = '/settings/update'
+        handler.headers.replace_header('Content-Type', 'application/json; charset=utf-8')
+        handler.headers['Content-Length'] = str(len(payload))
+        handler.rfile = BytesIO(payload)
+        handler._update_settings = self.web.Handler._update_settings.__get__(handler)
+        handler.do_POST()
+        handler._json.assert_called_with({'ok': True, 'saved': True, 'config': self.web.config}, 200)
+        self.assertEqual(self.web.config['visited_countries'], ['UA'])
+        self.assertTrue(Path(self.web.CONFIG_PATH).is_file())
+
+    def test_removed_buzzer_route_is_unavailable(self):
+        handler = self.web.Handler.__new__(self.web.Handler)
+        handler.path = '/buzzer/beep'
+        handler.send_response = Mock()
+        handler.end_headers = Mock()
+        handler._json = Mock()
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(404)
+        handler.do_POST()
+        handler._json.assert_called_once_with({'error': 'Endpoint not found.'}, 404)
 
 
 if __name__ == '__main__':

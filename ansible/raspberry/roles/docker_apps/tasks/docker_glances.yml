@@ -2,7 +2,7 @@
 - name: Setup Glances
   community.docker.docker_container:
     name: glances
-    image: nicolargo/glances:latest-full
+    image: "{{ glances_image }}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:

@@ -21,90 +21,49 @@
 
 - name: Manage Homepage
   ansible.builtin.include_tasks:
-    file: docker_homepage.yml
+    file: "{{ docker_app_catalog.homepage.file }}"
     apply:
       tags: [homepage]
-  when: enable_homepage | default(true) | bool
+  when: docker_app_catalog.homepage.containers[0].enabled | bool
   tags: [homepage]
 
-- name: Manage Portainer (hub / agent)
-  ansible.builtin.include_tasks: docker_portainer.yml
-  when: (enable_portainer | default(true) | bool) or (enable_portainer_agent | default(false) | bool)
+- name: Manage Docker applications
+  ansible.builtin.include_tasks: "{{ docker_application.value.file }}"
+  loop: "{{ docker_app_catalog | dict2items }}"
+  loop_control:
+    loop_var: docker_application
+    label: "{{ docker_application.key }}"
+  when:
+    - docker_application.value.tag is not defined
+    - docker_application.value.file is defined
+    - docker_application.value.containers | selectattr('enabled') | list | length > 0
 
-- name: Manage Dozzle (hub / agent)
-  ansible.builtin.include_tasks: docker_dozzle.yml
-  when: (enable_dozzle | default(true) | bool) or (enable_dozzle_agent | default(false) | bool)
-
-- name: Manage Watchtower
-  ansible.builtin.include_tasks: docker_watchtower.yml
-  when: enable_watchtower | default(true) | bool
-
-- name: Manage Uptime Kuma
-  ansible.builtin.include_tasks: docker_uptime_kuma.yml
-  when: enable_uptime_kuma | default(true) | bool
-
-- name: Manage Syncthing
-  ansible.builtin.include_tasks: docker_syncthing.yml
-  when: enable_syncthing | default(true) | bool
-
-- name: Manage Speedtest
-  ansible.builtin.include_tasks: docker_speedtest.yml
-  when: enable_speedtest | default(true) | bool
-
-- name: Manage Glances
-  ansible.builtin.include_tasks: docker_glances.yml
-  when: enable_glances | default(true) | bool
-
-- name: Manage AdGuard Home
-  ansible.builtin.include_tasks: docker_adguard.yml
-  when: enable_adguard | default(false) | bool
-
-- name: Manage Duplicati
-  ansible.builtin.include_tasks: docker_duplicati.yml
-  when: enable_duplicati | default(false) | bool
-
-- name: Manage Thunderbird
-  ansible.builtin.include_tasks: docker_thunderbird.yml
-  when: enable_thunderbird | default(false) | bool
-
-- name: Manage FreshRSS
-  ansible.builtin.include_tasks: docker_freshRSS.yml
-  when: enable_freshrss | default(false) | bool
-
-- name: Manage Cronicle
-  ansible.builtin.include_tasks: docker_cronicle.yml
-  when: enable_cronicle | default(false) | bool
-
-- name: Manage Homebridge
-  ansible.builtin.include_tasks: docker_homebridge.yml
-  when: enable_homebridge | default(false) | bool
-
-- name: Manage Music Assistant
-  ansible.builtin.include_tasks: docker_music_assistant.yml
-  when: enable_music_assistant | default(false) | bool
-
-- name: Manage Home Assistant
-  ansible.builtin.include_tasks: docker_home_assistant.yml
-  when: enable_home_assistant | default(false) | bool
+- name: Manage simple Docker applications
+  community.docker.docker_container:
+    name: "{{ docker_application.value.containers[0].name }}"
+  args: "{{ docker_application.value.options }}"
+  loop: "{{ docker_app_catalog | dict2items }}"
+  loop_control:
+    loop_var: docker_application
+    label: "{{ docker_application.key }}"
+  when:
+    - docker_application.value.options is defined
+    - docker_application.value.containers[0].enabled | bool
 
 - name: Manage Hermes Agent
   ansible.builtin.include_tasks:
-    file: docker_hermes.yml
+    file: "{{ docker_app_catalog.hermes.file }}"
     apply:
       tags: [hermes]
-  when: enable_hermes | default(false) | bool
+  when: docker_app_catalog.hermes.containers[0].enabled | bool
   tags: [hermes]
-
-- name: Manage Beszel
-  ansible.builtin.include_tasks: docker_beszel.yml
-  when: (enable_beszel | default(false) | bool) or (enable_beszel_agent | default(false) | bool)
 
 - name: Manage changedetection and wishlist price sync
   ansible.builtin.include_tasks:
-    file: docker_changedetection.yml
+    file: "{{ docker_app_catalog.changedetection.file }}"
     apply:
       tags: [changedetection]
-  when: enable_changedetection | bool
+  when: docker_app_catalog.changedetection.containers[0].enabled | bool
   tags: [changedetection]
 
 - name: Manage wishlist price synchronization timer
@@ -120,10 +79,10 @@
 
 - name: Manage Gitea
   ansible.builtin.include_tasks:
-    file: docker_gitea.yml
+    file: "{{ docker_app_catalog.gitea.file }}"
     apply:
       tags: [gitea]
   when:
-    - "'raspberry_pi4' in group_names"
-    - enable_gitea | bool
+    - docker_app_catalog.gitea.managed | bool
+    - docker_app_catalog.gitea.containers[0].enabled | bool
   tags: [gitea]

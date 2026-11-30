@@ -11,7 +11,7 @@
 - name: Setup Dozzle (hub)
   community.docker.docker_container:
     name: dozzle
-    image: amir20/dozzle:latest
+    image: "{{ dozzle_image }}"
     env: >-
       {{ {'DOZZLE_REMOTE_AGENT': (dozzle_remote_agents | join(','))}
          if (dozzle_remote_agents | default([]) | length > 0) else omit }}
@@ -26,7 +26,7 @@
 - name: Setup Dozzle agent
   community.docker.docker_container:
     name: dozzle-agent
-    image: amir20/dozzle:latest
+    image: "{{ dozzle_image }}"
     command: agent
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

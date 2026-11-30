@@ -2,7 +2,7 @@
 - name: Setup Uptime Kuma
   community.docker.docker_container:
     name: uptime-kuma
-    image: louislam/uptime-kuma:latest
+    image: "{{ uptime_kuma_image }}"
     volumes:
       - "{{ docker_dir }}/uptime-kuma/_data:/app/data"
     ports:

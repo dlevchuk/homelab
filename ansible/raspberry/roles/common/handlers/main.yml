@@ -15,7 +15,7 @@
     name: watchdog
     state: restarted
 
-- name: Check watchdog status
+- name: Check watchdog status  # noqa: command-instead-of-module
   ansible.builtin.command: systemctl is-active watchdog
   changed_when: false
 

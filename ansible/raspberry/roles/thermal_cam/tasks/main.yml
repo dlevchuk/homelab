@@ -8,11 +8,6 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Install legacy buzzer GPIO packages on Pi Zero
-  ansible.builtin.apt:
-    name: [python3-gpiozero, python3-lgpio]
-    state: present
-
 - name: Ensure boot directory is determined
   ansible.builtin.include_role:
     name: common
@@ -44,6 +39,36 @@
     group: "{{ thermal_user }}"
     mode: "0644"
   loop: [favicon-pi0-v2.png, favicon-pi0-v3.ico]
+
+- name: Deploy dashboard static assets
+  ansible.builtin.copy:
+    src: thermal-static/
+    dest: "/home/{{ thermal_user }}/thermal-static/"
+    owner: "{{ thermal_user }}"
+    group: "{{ thermal_user }}"
+    mode: "0644"
+    directory_mode: "0755"
+  notify: Restart thermal-web
+
+- name: Deploy shared pinout assets
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/dashboard-pinout/"
+    dest: "/home/{{ thermal_user }}/thermal-static/"
+    owner: "{{ thermal_user }}"
+    group: "{{ thermal_user }}"
+    mode: "0644"
+    directory_mode: "0755"
+  notify: Restart thermal-web
+
+- name: Deploy dashboard Python files
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/home/{{ thermal_user }}/{{ item }}"
+    owner: "{{ thermal_user }}"
+    group: "{{ thermal_user }}"
+    mode: "0644"
+  loop: [thermal_bme.py, thermal_db.py, thermal_media.py, thermal_outage.py, outage_slots.py]
+  notify: Restart thermal-web
 
 - name: Deploy thermal_web.py
   ansible.builtin.copy:

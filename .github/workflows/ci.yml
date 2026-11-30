@@ -47,6 +47,12 @@ jobs:
           checks = {
               'tests': all_checks or any(p.startswith(('tests/', 'ansible/raspberry/', 'scripts/')) for p in paths),
               'windows': all_checks or any(p.startswith('ansible/windows/') for p in paths),
+              'raspberry': all_checks or any(
+                  p.startswith(('ansible/raspberry/', 'scripts/ci/raspberry-'))
+                  or p == '.github/workflows/ansible.yml'
+                  or p.startswith('scripts/') and p.endswith(('.sh', '.sh.j2'))
+                  for p in paths
+              ),
               'security': all_checks or event == 'schedule' or any(
                   p.startswith('.github/') or p == '.pre-commit-config.yaml' for p in paths
               ),
@@ -58,7 +64,7 @@ jobs:
           PY
 
       - name: Set up Python
-        if: steps.changes.outputs.tests == 'true' || steps.changes.outputs.windows == 'true'
+        if: steps.changes.outputs.tests == 'true' || steps.changes.outputs.windows == 'true' || steps.changes.outputs.raspberry == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
@@ -79,6 +85,22 @@ jobs:
         run: |
           ansible-playbook site.yml --syntax-check
           ansible-lint --profile basic site.yml
+
+      - name: Install Raspberry Pi Ansible dependencies
+        if: steps.changes.outputs.raspberry == 'true'
+        run: |
+          pip install ansible-core ansible-lint yamllint
+          ansible-galaxy collection install ansible.posix community.docker community.general
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Check Raspberry Pi Ansible and deployment scripts
+        if: steps.changes.outputs.raspberry == 'true'
+        run: |
+          ansible-playbook -i ansible/raspberry/hosts ansible/raspberry/site.yml --syntax-check
+          ansible-lint --profile basic --skip-list 'var-naming[no-role-prefix]' ansible/raspberry/site.yml
+          python scripts/ci/raspberry-shellcheck.py
+          yamllint -d '{extends: relaxed, rules: {line-length: disable, document-start: disable, truthy: disable}}' ansible/raspberry .github/workflows
 
       - name: Check GitHub Actions security
         if: steps.changes.outputs.security == 'true'

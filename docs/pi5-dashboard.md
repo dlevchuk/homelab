@@ -8,6 +8,8 @@ The dashboard shows **Infrastructure** and **Applications** on the home page. On
 
 ## Runtime and data
 
+- The container serves the interface from `static/`. Ansible copies the shared pinout assets into the image build directory. GPIO, SPI and the PIR worker initialize when the dashboard process starts.
+
 - Image: `local/pi5-dashboard:latest`, built on the Pi from `/opt/pi5-dashboard/Dockerfile` and the role's Python files. Debian Trixie supplies Python, libgpiod v2 and spidev. Ansible uses `docker build` with BuildKit, sharing the cache with manual builds; registry failures are retried three times. `--pull=false` avoids forcing a base-image refresh, but an uncached build still needs network access. The legacy Docker API builder is not used.
 - Non-root: host user's UID/GID, supplementary gpio/spi device groups, no added capabilities, no-new-privileges, read-only root filesystem, small `/tmp` tmpfs. No privileged mode, host root, Docker socket or writable `/sys` mount. In Ansible, keep the tmpfs specification as one quoted list item (`"/tmp:rw,noexec,nosuid,size=16m"`); an unquoted YAML flow list splits it at commas and Docker rejects `noexec` as a mount path.
 - Devices: the RP1 gpiochip and `/dev/spidev0.0` for LEDs. Ansible discovers the chip by `pinctrl-rp1` label and resolves its real path; on the migrated Pi it is `/dev/gpiochip0`. Reapply the role if OS updates renumber GPIO devices.

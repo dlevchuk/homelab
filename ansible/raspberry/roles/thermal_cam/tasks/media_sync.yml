@@ -25,6 +25,7 @@
       - -f
       - "/home/{{ thermal_user }}/.ssh/id_thermal_media"
     creates: "/home/{{ thermal_user }}/.ssh/id_thermal_media"
+  become: true
   become_user: "{{ thermal_user }}"
 
 - name: Pin the GitHub ED25519 host key for media sync

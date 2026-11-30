@@ -1,6 +1,11 @@
 ---
-# Environment secret lookup: single JSON config (WIFI_CONFIG)
-wifi_config_raw: "{{ lookup('ansible.builtin.env', 'WIFI_CONFIG') | default('', true) }}"
+# A saved configuration can override WIFI_CONFIG for a single inventory host.
+wifi_config_raw: >-
+  {{
+    (vault_wifi_config_by_host | default({})).get(
+      inventory_hostname, lookup('ansible.builtin.env', 'WIFI_CONFIG') | default('', true)
+    )
+  }}
 wifi_config_parsed: >-
   {{
     (wifi_config_raw | from_json)

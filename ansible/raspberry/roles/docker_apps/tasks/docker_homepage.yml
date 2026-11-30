@@ -24,7 +24,7 @@
 - name: Setup Homepage container
   community.docker.docker_container:
     name: homepage
-    image: ghcr.io/gethomepage/homepage:latest
+    image: "{{ homepage_image }}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - "{{ docker_dir }}/homepage:/app/config"

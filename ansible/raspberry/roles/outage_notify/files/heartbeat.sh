@@ -7,7 +7,8 @@
 DIR="${HEARTBEAT_DIR:-/var/lib/raspberry-outage}"
 F="$DIR/heartbeat"
 
-[ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ] || exit 0
+synced="$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" || exit 0
+[ "$synced" = "yes" ] || exit 0
 
 BID=$(cat /proc/sys/kernel/random/boot_id)
 

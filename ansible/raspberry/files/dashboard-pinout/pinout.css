@@ -1,0 +1,18 @@
+.pinout-container{background:#4d6a45;border-radius:8px;padding:12px;margin-top:14px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:inset 0 0 10px rgba(0,0,0,0.5)}
+.pinout-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.2)}
+.pinout-logo{display:grid;grid-template-columns:repeat(3, 7px);gap:2px}
+.pinout-title{font-size:15px;font-weight:700;line-height:1.2;color:#fff}
+.pinout-subtitle{font-size:10px;color:rgba(255,255,255,0.7);font-weight:400}
+.pinout-board{display:flex;flex-direction:column;gap:3px}
+.pin-row{display:grid;grid-template-columns:1fr 24px 24px 1fr;gap:4px;align-items:center}
+.pin-label{font-size:11px;font-weight:500;padding:2px 6px;border-radius:4px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .2s}
+.pin-label.left{justify-content:flex-end;text-align:right}
+.pin-label.right{justify-content:flex-start;text-align:left}
+.pin-sub{font-size:9.5px;opacity:0.8;font-weight:normal}
+.pin-circle:hover{transform:scale(1.3);z-index:10;box-shadow:0 0 8px #fff}
+.pin-circle .pin-dot{width:6px;height:6px;border-radius:50%;background:#fff}
+.pin-circle.rect{border-radius:3px}
+.p-gnd{background:#212121;border-color:#111}
+.pin-tag{font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(0,0,0,0.4);margin-left:4px;font-weight:600;letter-spacing:0.02em}
+.pin-tag.lo{background:#37474f;color:#b0bec5}
+#pin-info-bar{margin-top:10px;background:rgba(0,0,0,0.4);border-radius:6px;padding:8px 10px;font-size:11.5px;min-height:22px;display:flex;align-items:center;justify-content:space-between;color:#e0e0e0}

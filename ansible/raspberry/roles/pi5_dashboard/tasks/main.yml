@@ -48,6 +48,20 @@
     mode: "0644"
   loop: [Dockerfile, pi5_dashboard.py, favicon-pi5-v2.png, favicon-pi5-v3.ico]
 
+- name: Copy dashboard static assets
+  ansible.builtin.copy:
+    src: static/
+    dest: /opt/pi5-dashboard/static/
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Copy shared pinout assets
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/dashboard-pinout/"
+    dest: /opt/pi5-dashboard/static/
+    mode: "0644"
+    directory_mode: "0755"
+
 - name: Copy dashboard icons
   ansible.builtin.copy:
     src: service-icons/
