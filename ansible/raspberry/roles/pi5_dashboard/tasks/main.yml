@@ -4,6 +4,7 @@
     name:
       - python3-libgpiod
       - python3-spidev
+      - python3-paho-mqtt
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -97,6 +98,27 @@
     dest: /etc/systemd/system/pi5-dashboard-host.service
     mode: "0644"
   notify: Restart pi5-dashboard-host
+
+- name: Copy the WS2813 MQTT bridge
+  ansible.builtin.copy:
+    src: pi5_led_mqtt.py
+    dest: /opt/pi5-dashboard-host/pi5_led_mqtt.py
+    mode: "0644"
+  notify: Restart pi5-led-mqtt
+
+- name: Deploy the WS2813 MQTT bridge service
+  ansible.builtin.template:
+    src: pi5-led-mqtt.service.j2
+    dest: /etc/systemd/system/pi5-led-mqtt.service
+    mode: "0644"
+  notify: Restart pi5-led-mqtt
+
+- name: Enable the WS2813 MQTT bridge
+  ansible.builtin.systemd:
+    name: pi5-led-mqtt
+    daemon_reload: true
+    enabled: true
+    state: started
 
 - name: Start host helper
   ansible.builtin.systemd:

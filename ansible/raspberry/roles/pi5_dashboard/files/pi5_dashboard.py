@@ -429,6 +429,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json(motion_report(period))
             except ValueError:
                 self._json({"error": "Invalid period"}, status=400)
+        elif parsed.path == "/api/leds/state":
+            with led_lock:
+                self._json({
+                    "led_mode": led_current_mode,
+                    "led_color": led_color,
+                    "led_brightness": led_brightness,
+                    "led_error": led_error if spi else "SPI unavailable",
+                })
         elif parsed.path == "/api/status":
             status = get_system_status()
             self.send_response(200)

@@ -58,6 +58,19 @@ The PIR history panel starts collapsed. PIR records rising edges in SQLite, reta
 
 LED modes change only after successful SPI transfer. Transfer failure returns HTTP 503; background effect failure also makes the UI state unconfirmed. WS2813 has no feedback channel: successful SPI transfer does not prove physical illumination. Brightness 0–100% scales output RGB without changing the selected source color and applies to rainbow. Brightness defaults to 100% after restart. Off retains the last source RGB; startup and graceful shutdown send an off frame.
 
+### WS2813 in Home Assistant
+
+When local Mosquitto and Home Assistant's MQTT integration are running, the
+`pi5-led-mqtt.service` bridge discovers **WS2813-2** as one RGB light. Its
+controls support on/off, color, brightness, and **Solid** or **Rainbow**.
+The bridge uses Mosquitto on `127.0.0.1:1883`. The dashboard remains the
+SPI owner. It reports the current light state to Home Assistant, including
+changes made from the Pi dashboard, within about two seconds. A dashboard or
+SPI error marks the light unavailable.
+
+Check the bridge with `journalctl -u pi5-led-mqtt -b` and check its source
+state at `http://127.0.0.1:8080/api/leds/state` from the Pi.
+
 ## Deploy and recovery
 
 See the [Pi 5 post-start checklist](pi5-online-checklist.md) for pending

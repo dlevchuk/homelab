@@ -7,3 +7,9 @@
 - name: Reload dashboard units
   ansible.builtin.systemd:
     daemon_reload: true
+
+- name: Restart pi5-led-mqtt
+  ansible.builtin.systemd:
+    name: pi5-led-mqtt
+    daemon_reload: true
+    state: restarted
