@@ -56,6 +56,7 @@ Pi 4 and Pi 5 application image digests were checked against the running
 containers. Watchtower is retired. Full Raspberry Pi deployments remove its
 old container if present and retain its volumes. Review image updates through
 Renovate pull requests.
+Mosquitto on Pi 5 is pinned to an ARM64-compatible image.
 
 [Renovate configuration](../.github/renovate.json) is on `main`. It tracks
 Docker images in Raspberry Pi Ansible YAML and Dockerfiles, with automerge
@@ -81,8 +82,8 @@ application env files with mode `0600`.
 
 ### Recover a deployment without GitHub Secrets
 
-The existing local recovery vault contains 13 variables recovered from Pi Zero
-and Pi 4. Pi 5 Wi-Fi profiles are pending. GitHub-only credentials, including
+The local recovery vault includes application variables recovered from Pi Zero
+and Pi 4, and managed Wi-Fi profiles for Pi 4 and Pi 5. GitHub-only credentials, including
 Tailscale OAuth for CI, require recovery from their original source. To create
 a replacement vault, use `ansible-vault create /path/to/raspberry.vault.yml`.
 The playbook accepts the following encrypted variables.

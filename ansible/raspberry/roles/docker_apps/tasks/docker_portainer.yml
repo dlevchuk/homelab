@@ -39,7 +39,7 @@
 - name: Setup Portainer agent
   community.docker.docker_container:
     name: portainer_agent
-    image: portainer/agent:latest
+    image: "{{ portainer_agent_image }}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/docker/volumes:/var/lib/docker/volumes

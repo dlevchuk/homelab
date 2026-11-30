@@ -136,3 +136,7 @@ beszel_agent_image: henrygd/beszel-agent:latest
 syncthing_image: lscr.io/linuxserver/syncthing:latest
 speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest
 glances_image: nicolargo/glances:latest-full
+portainer_agent_image: portainer/agent:latest
+home_assistant_image: ghcr.io/home-assistant/home-assistant:stable
+enable_mosquitto: false
+mosquitto_image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
