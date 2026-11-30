@@ -114,8 +114,8 @@ The previous LED setting resumes after the alert. A manual LED command
 overrides the flash. The Pi 5 dashboard's own alarm toggle uses the same
 signal and takes over triggering it when enabled.
 
-The fan tachometer shows unavailable when the reported value is outside the
-display range. Use **Open Pi 5 Dashboard** to open wiring, GPIO and fan controls.
+The **Fan output** tile shows the PWM percentage. Use **Open Pi 5 Dashboard**
+to open wiring, GPIO and fan controls.
 
 The Home Assistant package polls Pi Zero once a minute and Pi 5's local
 dashboard every 15 seconds. When the outage schedule is stale or unreachable,

@@ -32,17 +32,10 @@ views:
               columns: 6
               rows: 1
           - type: tile
-            entity: sensor.pi_5_fan_speed
-            name: Fan speed
-            icon: mdi:speedometer
-            grid_options:
-              columns: 6
-              rows: 1
-          - type: tile
             entity: sensor.pi_5_throttling_flags
             name: Throttling flags
             grid_options:
-              columns: 12
+              columns: 6
               rows: 1
           - type: button
             name: Open Pi 5 Dashboard
