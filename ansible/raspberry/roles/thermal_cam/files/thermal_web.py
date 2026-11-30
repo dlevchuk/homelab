@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
+import csv
+import io
 import os
+import zipfile
+from collections import Counter
 import re
 import struct
 
@@ -40,12 +44,45 @@ DB_PATH = os.environ.get("THERMAL_DB_PATH", os.path.join(REC_DIR, "thermal.db"))
 BME_DB_INTERVAL = max(60, int(os.environ.get("BME_DB_INTERVAL", "300")))
 CONFIG_PATH = os.path.join(REC_DIR, "thermal_config.json")
 
+# UN M49 regions, with the Americas split and the existing TW code in Asia.
+COUNTRY_REGIONS = {
+    "Europe": (
+        "AD AL AT AX BA BE BG BY CH CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT "
+        "JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA"
+    ).split(),
+    "Asia": (
+        "AE AF AM AZ BD BH BN BT CN CY GE HK ID IL IN IQ IR JO JP KG KH KP KR KW KZ LA LB "
+        "LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TR TW UZ VN YE"
+    ).split(),
+    "Africa": (
+        "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW IO KE KM LR "
+        "LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TF TG TN "
+        "TZ UG YT ZA ZM ZW"
+    ).split(),
+    "North America": (
+        "AG AI AW BB BL BM BQ BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MF MQ "
+        "MS MX NI PA PM PR SV SX TC TT US VC VG VI"
+    ).split(),
+    "South America": (
+        "AR BO BR BV CL CO EC FK GF GS GY PE PY SR UY VE"
+    ).split(),
+    "Oceania": (
+        "AS AU CC CK CX FJ FM GU HM KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV UM VU "
+        "WF WS"
+    ).split(),
+    "Antarctica": (
+        "AQ"
+    ).split(),
+}
+COUNTRY_CODES = {code for codes in COUNTRY_REGIONS.values() for code in codes}
+
 DEFAULT_CONFIG = {
     "weather_lat": float(os.environ.get("THERMAL_WEATHER_LAT", "51.520")),
     "weather_lon": float(os.environ.get("THERMAL_WEATHER_LON", "30.744")),
     "outage_target": os.environ.get("LOCATION_URL", os.environ.get("LOCATION_NAME", "")),
     "service_start": "",   # YYYY-MM-DD
     "birthday": "",
+    "visited_countries": [],
 }
 
 config_lock = threading.Lock()
@@ -407,7 +444,7 @@ def get_bme280_reading():
     """Return a cached BME280 reading, retrying sensor setup after an error."""
     global bme_reader, bme_last_read, bme_last_result
     if not BME_ENABLED:
-        return dict(bme_last_result, error="Датчик перенесено на Raspberry Pi 5")
+        return dict(bme_last_result, error="Sensor moved to Raspberry Pi 5")
     with bme_lock:
         now = time.monotonic()
         if now - bme_last_read < BME_READ_INTERVAL:
@@ -433,6 +470,76 @@ def get_bme280_reading():
             print(f"[BME280] Read failed: {e}")
         bme_last_read = now
         return dict(bme_last_result)
+
+
+MEDIA_EXPORTS = {
+    "books": ("library.csv", {"Book Id", "Title", "Exclusive Shelf", "Date Read", "My Rating"}),
+    "films": ("ratings.csv", {"Const", "Title", "Title Type", "Date Rated", "Your Rating", "Genres"}),
+}
+MEDIA_MAX_BYTES = 8 * 1024 * 1024
+
+
+def summarize_media_export(kind, payload):
+    filename, required = MEDIA_EXPORTS[kind]
+    if payload.startswith(b"PK"):
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            matches = [entry for entry in archive.infolist()
+                       if not entry.is_dir() and entry.filename.rsplit("/", 1)[-1].lower() == filename]
+            if len(matches) != 1 or matches[0].file_size > MEDIA_MAX_BYTES:
+                raise ValueError(f"The archive must contain one {filename} file up to 8 MB.")
+            payload = archive.read(matches[0])
+    reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")), strict=True)
+    if not required.issubset(reader.fieldnames or ()):
+        raise ValueError(f"Choose the {filename} export.")
+    books = kind == "books"
+    id_key = "Book Id" if books else "Const"
+    rows = {}
+    for row in reader:
+        if None in row or any(row[field] is None for field in required) or not row[id_key].strip():
+            raise ValueError("The CSV contains an incomplete row.")
+        rows[row[id_key]] = row
+    if not rows:
+        raise ValueError("The export contains no records.")
+
+    categories = Counter()
+    selected = []
+    for row in rows.values():
+        category = row["Exclusive Shelf" if books else "Title Type"].strip()
+        categories[category] += 1
+        if category in (("read",) if books else ("Movie", "TV Movie")):
+            selected.append(row)
+
+    years = Counter()
+    genres = Counter()
+    recent = []
+    ratings = []
+    for row in selected:
+        raw_date = row["Date Read" if books else "Date Rated"].strip().replace("/", "-")
+        try:
+            stamp = date.fromisoformat(raw_date)
+        except ValueError:
+            pass
+        else:
+            years[stamp.year] += 1
+            recent.append((stamp.isoformat(), row["Title"][:180]))
+        try:
+            rating = float(row["My Rating" if books else "Your Rating"])
+        except ValueError:
+            pass
+        else:
+            if 0 < rating <= (5 if books else 10):
+                ratings.append(rating)
+        if not books:
+            genres.update(dict.fromkeys(genre.strip() for genre in row["Genres"].split(",") if genre.strip()).keys())
+
+    return {
+        "count": len(selected), "total": len(rows),
+        "average": round(sum(ratings) / len(ratings), 1) if ratings else None,
+        "queue": categories["to-read"] if books else categories["TV Series"] + categories["TV Mini Series"],
+        "years": dict(years), "dated": sum(years.values()),
+        "genres": genres.most_common(5),
+        "recent": sorted(recent, reverse=True)[:3],
+    }
 
 
 class ThermalDB:
@@ -480,7 +587,28 @@ class ThermalDB:
                         UNIQUE(date, location)
                     )
                 """)
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS media_exports (kind TEXT PRIMARY KEY, imported INTEGER NOT NULL, summary TEXT NOT NULL)"
+                )
                 conn.commit()
+
+    def media_summaries(self):
+        with self._lock, self._connect() as conn:
+            return {kind: {"imported": imported, **json.loads(summary)}
+                    for kind, imported, summary in conn.execute("SELECT kind, imported, summary FROM media_exports")}
+
+    def save_media_summary(self, kind, summary):
+        encoded = json.dumps(summary)
+        with self._lock, self._connect() as conn:
+            previous = conn.execute("SELECT summary FROM media_exports WHERE kind=?", (kind,)).fetchone()
+            if previous and json.loads(previous[0]) == json.loads(encoded):
+                return False
+            conn.execute(
+                "INSERT INTO media_exports (kind, imported, summary) VALUES (?, ?, ?) "
+                "ON CONFLICT(kind) DO UPDATE SET imported=excluded.imported, summary=excluded.summary",
+                (kind, int(time.time()), encoded),
+            )
+            return True
 
     def insert_bme280(self, temperature, humidity, pressure):
         with self._lock:
@@ -1029,7 +1157,7 @@ def fetch_outage_data(lat, lon, custom_target="", force_refresh=False):
 
 
 PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Raspberry Pi Zero</title>
+<html lang="en"><head><meta charset="utf-8"><title>Raspberry Pi Zero</title>
 <style>
   body{margin:0;background:#0d0d0d;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#ccc;padding:16px}
   .grid{display:grid;grid-template-columns:1fr;gap:16px;max-width:1400px;margin:0 auto}
@@ -1095,10 +1223,17 @@ PAGE = """<!doctype html>
   .outage-badge.passed{background:rgba(120,120,120,0.2);color:#888;border:1px solid rgba(120,120,120,0.3)}
 
   /* Form & Table styles */
-  .settings-panel{max-width:1400px;margin:0 auto 12px}
-  .settings-panel form{max-width:650px}
+  .settings-trigger{margin-left:auto;white-space:nowrap}
+  .settings-panel{box-sizing:border-box;width:min(620px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;color:#ddd;background:#1a1a1a;border:1px solid #383838;border-radius:12px;box-shadow:0 16px 52px #000a}
+  .settings-panel::backdrop{background:#0009}
+  .settings-panel form{padding:0 16px}
   .settings-panel input{min-width:0}
-  .settings-panel button{margin-top:12px}
+  .settings-header,.settings-actions{display:flex;align-items:center;gap:8px;background:#1a1a1a;padding:12px 0}
+  .settings-header{position:sticky;top:0;z-index:1;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #333}
+  .settings-header h2{margin:0;font-size:16px}
+  .settings-actions{position:sticky;bottom:0;justify-content:flex-end;margin-top:12px;border-top:1px solid #333}
+  .settings-actions button[type="submit"]{background:#285c44;border-color:#40775b}
+  #settings-status{margin-right:auto}
   .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .form-group{display:flex;flex-direction:column;gap:4px}
   .form-group label{font-size:11px;color:#aaa;text-transform:uppercase}
@@ -1177,14 +1312,54 @@ PAGE = """<!doctype html>
   .calendar-missing{background:#303943;color:#d4dae0}
   .calendar-zero{background:#23463a}
   .calendar-outage{background:rgba(183,70,55,var(--strength))}
-  .infographic-section{max-width:1000px;margin:0 auto 18px}
+  .infographic-overview{display:grid;align-items:stretch;gap:12px;margin:0 0 14px}
+  .infographic-overview .infographic-section{min-width:0;margin:0}
+  @media(min-width:1150px){.infographic-overview{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
+  .media-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px}
+  .media-card{--media:#9ecac0;min-width:0;border-top:2px solid var(--media)}
+  .media-card.films{--media:#e7ad74}
+  .media-card .card-header{gap:8px;flex-wrap:wrap}
+  .media-card .card-header h3{font-size:15px;text-transform:none}
+  .media-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+  .media-stat strong{display:block;color:var(--media);font-size:22px;font-variant-numeric:tabular-nums}
+  .media-chart{display:flex;gap:5px;margin:8px 0 12px}
+  .media-year{display:grid;grid-template-rows:15px clamp(58px,7vw,108px) 15px;justify-items:center;align-items:end;flex:1;min-width:0;font-size:10px;color:#bababa}
+  .media-year i{width:72%;min-width:3px;background:var(--media);border-radius:3px 3px 0 0}
+  .media-genres{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 12px}
+  .media-genres span{background:#292929;border-radius:5px;padding:3px 6px;font-size:11px}
+  .media-recent{list-style:none;padding:0;margin:4px 0 0}
+  .media-recent li{padding:4px 0;display:flex;justify-content:space-between;gap:8px;border-top:1px solid #333;overflow-wrap:anywhere}
+  .media-recent time{white-space:nowrap;color:#aaa;font-size:11px}
+  .countries-panel{padding:14px}
+  .travel-summary{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0}
+  .travel-summary strong{color:#93d9c5;font-size:20px;font-variant-numeric:tabular-nums}
+  .travel-regions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));align-items:start;gap:8px;margin-top:12px}
+  .travel-region{border:1px solid #383838;border-radius:8px;padding:8px 10px;background:#202020}
+  .travel-region summary{cursor:pointer;color:#eee;font-size:13px}
+  .travel-region summary strong{float:right;font-variant-numeric:tabular-nums}
+  .travel-progress{display:block;width:100%;height:6px;margin-top:7px;accent-color:#78c7ae}
+  .travel-region .country-list,.travel-region .stat-sub{margin-top:9px}
+  .travel-region .country-list li{font-size:12px}
+
+  .countries-panel header,.country-picker{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .countries-panel header{justify-content:space-between;margin-bottom:8px}
+  .countries-panel header h2{margin:0}
+  .country-list{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+  .country-list li{display:flex;align-items:center;gap:6px;padding:4px 8px;background:#242424;border:1px solid #383838;border-radius:7px;font-size:13px}
+  .country-list button{padding:1px 5px}
+  .country-picker input,.country-picker select{flex:1;min-width:min(100%,145px)}
+  .country-picker select{background:#222;color:#eee;border:1px solid #444;border-radius:6px;padding:6px}
+  .infographic-section{min-width:0;margin:0 0 18px}
   .infographic-section h2{font-size:15px;margin:0 0 9px;color:#eee}
-  .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
-  .info-card{padding:12px 14px;border-top:2px solid var(--accent)}
+  .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+  .infographic-overview .card{box-sizing:border-box;display:flex;flex-direction:column}
+  .info-card{min-width:0;padding:6px 10px;border-left:2px solid var(--accent)}
+  .birthday-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px 16px;flex:1}
+  .military-panel .info-grid{flex:1;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+  .birthday-panel{--accent:#ce93d8}
   .info-card.invasion{--accent:#64b5f6}
   .info-card.war{--accent:#ffd600}
   .info-card.srv{--accent:#81c784}
-  .info-card.birthday{--accent:#ce93d8;max-width:590px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px 20px}
   .info-card h3{margin:0 0 6px;color:#eee;font-size:13px;line-height:1.35}
   .counter-total{display:flex;align-items:baseline;gap:6px;color:#aeaeae;font-size:12px}
   .counter-total strong{font-size:clamp(24px,4vw,32px);font-variant-numeric:tabular-nums;color:var(--accent);line-height:1.1}
@@ -1226,64 +1401,64 @@ PAGE = """<!doctype html>
   <!-- Tab Navigation Bar -->
   <div class="nav-tabs">
     <button id="tab-btn-main" class="nav-tab-btn active" onclick="switchTab('main')">
-      Головна панель
+      Overview
     </button>
     <button id="tab-btn-weather" class="nav-tab-btn" onclick="switchTab('weather')">
-      ⚡ Відключення світла & Сервіси
+      ⚡ Power Outages & Services
     </button>
     <button id="tab-btn-days" class="nav-tab-btn" onclick="switchTab('days')">
-      📊 Інфографіка
+      📊 Infographics
     </button>
-    <button id="tab-btn-settings" class="nav-tab-btn" onclick="switchTab('settings')">
-      Налаштування
+    <button type="button" class="settings-trigger" aria-haspopup="dialog" onclick="openSettings()">
+      Settings
     </button>
   </div>
 
-  <!-- Вкладка 1: Головна панель -->
+  <!-- Tab 1: Overview -->
   <div id="tab-main" class="tab-page active">
     <div class="grid">
       <div class="col bme-column">
         <div class="card" id="bme-card">
           <div class="card-header">
-            <h3>BME280 • Датчик довкілля</h3>
-            <span id="bme-status" class="status-badge warn">⌛ Очікування</span>
+            <h3>BME280 • Environmental Sensor</h3>
+            <span id="bme-status" class="status-badge warn">⌛ Waiting for sensor</span>
           </div>
           <div class="stats-grid">
             <div class="stat-box">
-              <span class="stat-label">Температура</span>
+              <span class="stat-label">Temperature</span>
               <span id="bme-temperature" class="stat-val">-</span>
             </div>
             <div class="stat-box">
-              <span class="stat-label">Вологість</span>
+              <span class="stat-label">Humidity</span>
               <span id="bme-humidity" class="stat-val">-</span>
             </div>
             <div class="stat-box">
-              <span class="stat-label">Тиск</span>
+              <span class="stat-label">Pressure</span>
               <span id="bme-pressure" class="stat-val">-</span>
             </div>
           </div>
-          <div id="bme-summary" class="stat-sub" style="margin-top:10px">Температура: - °C | Вологість: - % | Тиск: - hPa</div>
+          <div id="bme-summary" class="stat-sub" style="margin-top:10px">Temperature: - °C | Humidity: - % | Pressure: - hPa</div>
 
           <div class="chart-toolbar" style="margin-top:14px">
             <div class="chart-ranges" id="chart-ranges">
-              <button class="btn-sm" data-h="6" onclick="setChartRange(6)">6 год</button>
-              <button class="btn-sm active" data-h="24" onclick="setChartRange(24)">24 год</button>
-              <button class="btn-sm" data-h="168" onclick="setChartRange(168)">7 днів</button>
-              <button class="btn-sm" data-h="720" onclick="setChartRange(720)">30 днів</button>
-              <button class="btn-sm" data-h="8760" onclick="setChartRange(8760)">1 рік</button>
+              <button class="btn-sm" data-h="6" onclick="setChartRange(6)">6 h</button>
+              <button class="btn-sm active" data-h="24" onclick="setChartRange(24)">24 h</button>
+              <button class="btn-sm" data-h="168" onclick="setChartRange(168)">7 days</button>
+              <button class="btn-sm" data-h="720" onclick="setChartRange(720)">30 days</button>
+              <button class="btn-sm" data-h="8760" onclick="setChartRange(8760)">1 year</button>
             </div>
             <span id="chart-updated" class="stat-sub">-</span>
           </div>
           <div class="bme-chart">
-            <div class="bme-chart-head"><span>🌡 Температура</span><span id="stats-temp" class="chart-stats">-</span></div>
+            <div class="bme-chart-head"><span>🌡 Temperature</span><span id="stats-temp" class="chart-stats">-</span></div>
             <canvas id="chart-temp"></canvas>
           </div>
           <div class="bme-chart">
-            <div class="bme-chart-head"><span>💧 Вологість</span><span id="stats-hum" class="chart-stats">-</span></div>
+            <div class="bme-chart-head"><span>💧 Humidity</span><span id="stats-hum" class="chart-stats">-</span></div>
             <canvas id="chart-hum"></canvas>
           </div>
           <div class="bme-chart">
-            <div class="bme-chart-head"><span>🔽 Тиск</span><span id="stats-pres" class="chart-stats">-</span></div>
+            <div class="bme-chart-head"><span>🔽 Pressure</span><span id="stats-pres" class="chart-stats">-</span></div>
             <canvas id="chart-pres"></canvas>
           </div>
         </div>
@@ -1334,7 +1509,7 @@ PAGE = """<!doctype html>
           </div>
 
           <details class="boot-history" id="boot-history" ontoggle="loadBootHistory()">
-            <summary>Історія запусків Pi Zero</summary>
+            <summary>Pi Zero Boot History</summary>
             <p class="stat-sub" id="boot-history-status" role="status"></p>
             <ul id="boot-history-rows"></ul>
           </details>
@@ -1353,13 +1528,13 @@ PAGE = """<!doctype html>
               </div>
             </div>
 
-            <p class="bme-moved-note stat-sub">BME280 перенесено на макетку Raspberry Pi 5 (SPI1).</p>
+            <p class="bme-moved-note stat-sub">BME280 was moved to the Raspberry Pi 5 breadboard (SPI1).</p>
             <div class="pinout-board" id="pinout-board">
               <!-- Rendered by JavaScript -->
             </div>
 
             <div id="pin-info-bar">
-              <span id="pin-info-text">💡 Наведіть курсор на пін для перегляду деталей</span>
+              <span id="pin-info-text">💡 Hover over a pin to see details</span>
               <span id="pin-legend" style="font-size:10px;opacity:0.8;display:flex;gap:6px">
                 <span style="color:#ff8a80">● 5V</span>
                 <span style="color:#ffb74d">● 3.3V</span>
@@ -1370,8 +1545,8 @@ PAGE = """<!doctype html>
           </div>
 
           <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-            <button class="btn-sm" onclick="sysReboot()">🔄 Перезавантажити</button>
-            <button class="btn-sm btn-danger" onclick="sysShutdown()">⚡ Вимкнути Pi</button>
+            <button class="btn-sm" onclick="sysReboot()">🔄 Restart</button>
+            <button class="btn-sm btn-danger" onclick="sysShutdown()">⚡ Shut Down Pi</button>
           </div>
         </div>
       </div>
@@ -1379,22 +1554,22 @@ PAGE = """<!doctype html>
     </div>
   </div>
 
-  <!-- Вкладка 2: Відключення світла та Корисні сервіси -->
+  <!-- Tab 2: Power Outages & Services -->
   <div id="tab-weather" class="tab-page">
     <div class="weather-grid">
-      <!-- Віджет відключень електроенергії -->
+      <!-- Power outage widget -->
       <div class="card" id="outage-card">
         <div class="card-header">
           <div style="display:flex;align-items:center;gap:10px">
             <span style="font-size:18px">⚡</span>
             <div>
-              <h3 style="margin:0;font-size:15px">Графік відключень світла</h3>
-              <div id="outage-location-sub" style="font-size:11px;color:#888;margin-top:2px">Завантаження адреси за координатами...</div>
+              <h3 style="margin:0;font-size:15px">Power Outage Schedule</h3>
+              <div id="outage-location-sub" style="font-size:11px;color:#888;margin-top:2px">Resolving location...</div>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
-            <span id="outage-updated-badge" style="font-size:11px;color:#777">Оновлення...</span>
-            <button class="btn-sm" onclick="loadOutage(true)" id="btn-refresh-outage">🔄 Оновити</button>
+            <span id="outage-updated-badge" style="font-size:11px;color:#777">Loading...</span>
+            <button class="btn-sm" onclick="loadOutage(true)" id="btn-refresh-outage">🔄 Refresh</button>
           </div>
         </div>
 
@@ -1403,25 +1578,25 @@ PAGE = """<!doctype html>
           <div id="outage-hero-banner" class="outage-hero ok">
             <div class="outage-hero-icon" id="outage-hero-icon">🟢</div>
             <div class="outage-hero-text">
-              <div class="outage-hero-title" id="outage-hero-title">СВІТЛО Є</div>
-              <div class="outage-hero-desc" id="outage-hero-desc">Електропостачання активне за графіком</div>
+              <div class="outage-hero-title" id="outage-hero-title">POWER ON</div>
+              <div class="outage-hero-desc" id="outage-hero-desc">Power is on according to the schedule</div>
             </div>
           </div>
 
           <!-- Quick Metrics Grid -->
           <div class="outage-metrics">
             <div class="outage-metric-card">
-              <span class="stat-label">Наступне відключення</span>
+              <span class="stat-label">Next outage</span>
               <span class="stat-val" id="outage-metric-next" style="font-size:13px;color:#ffa726">-</span>
               <span class="stat-sub" id="outage-metric-next-sub">-</span>
             </div>
             <div class="outage-metric-card">
-              <span class="stat-label">Загалом без світла сьогодні</span>
+              <span class="stat-label">Total outage time today</span>
               <span class="stat-val" id="outage-metric-total" style="font-size:13px;color:#4fc3f7">-</span>
               <span class="stat-sub" id="outage-metric-total-sub">-</span>
             </div>
             <div class="outage-metric-card">
-              <span class="stat-label">Джерело даних</span>
+              <span class="stat-label">Data source</span>
               <span class="stat-val" id="outage-metric-source" style="font-size:13px"><a id="outage-source-link" href="#" target="_blank" rel="noopener noreferrer" style="color:#81c784;text-decoration:none">energy-ua.info ↗</a></span>
               <span class="stat-sub" id="outage-metric-coords" style="font-size:10.5px;color:#888">-</span>
             </div>
@@ -1430,11 +1605,11 @@ PAGE = """<!doctype html>
           <!-- Visual 24-Hour Timeline Bar -->
           <div class="outage-timeline-section">
             <div class="outage-timeline-header">
-              <span style="font-size:12px;font-weight:600;color:#bbb">Добова шкала (24 год):</span>
+              <span style="font-size:12px;font-weight:600;color:#bbb">24-hour timeline</span>
               <div class="outage-legend">
-                <span class="outage-legend-item"><span class="legend-dot on"></span> Світло є</span>
-                <span class="outage-legend-item"><span class="legend-dot off"></span> Відключення</span>
-                <span class="outage-legend-item"><span class="legend-dot now"></span> Зараз (<span id="outage-now-time">--:--</span>)</span>
+                <span class="outage-legend-item"><span class="legend-dot on"></span> Power on</span>
+                <span class="outage-legend-item"><span class="legend-dot off"></span> Power outage</span>
+                <span class="outage-legend-item"><span class="legend-dot now"></span> Now (<span id="outage-now-time">--:--</span>)</span>
               </div>
             </div>
             <div class="timeline-container">
@@ -1461,30 +1636,30 @@ PAGE = """<!doctype html>
           <!-- Monthly infographic: hours without power -->
           <div class="outage-timeline-section">
             <div class="outage-timeline-header">
-              <span style="font-size:12px;font-weight:600;color:#bbb">📊 Години без світла</span>
+              <span style="font-size:12px;font-weight:600;color:#bbb">📊 Hours Without Power</span>
               <div class="chart-ranges" id="om-ranges">
-                <button class="btn-sm" data-m="7d" onclick="setOmMonths('7d')">7 днів</button>
-                <button class="btn-sm" data-m="30d" onclick="setOmMonths('30d')">1 місяць</button>
-                <button class="btn-sm" data-m="3" onclick="setOmMonths(3)">3 місяці</button>
-                <button class="btn-sm" data-m="6" onclick="setOmMonths(6)">6 міс</button>
-                <button class="btn-sm active" data-m="12" onclick="setOmMonths(12)">12 міс</button>
-                <button class="btn-sm" data-m="24" onclick="setOmMonths(24)">24 міс</button>
+                <button class="btn-sm" data-m="7d" onclick="setOmMonths('7d')">7 days</button>
+                <button class="btn-sm" data-m="30d" onclick="setOmMonths('30d')">1 month</button>
+                <button class="btn-sm" data-m="3" onclick="setOmMonths(3)">3 months</button>
+                <button class="btn-sm" data-m="6" onclick="setOmMonths(6)">6 mo</button>
+                <button class="btn-sm active" data-m="12" onclick="setOmMonths(12)">12 mo</button>
+                <button class="btn-sm" data-m="24" onclick="setOmMonths(24)">24 mo</button>
               </div>
             </div>
             <div id="om-summary" class="outage-metrics"></div>
             <div id="om-bars" class="om-bars"></div>
-            <div id="om-note" class="stat-sub" style="margin-top:8px">Завантаження...</div>
+            <div id="om-note" class="stat-sub" style="margin-top:8px">Loading...</div>
           </div>
 
           <section class="outage-timeline-section outage-calendar">
-            <h3>Календар відключень</h3>
+            <h3>Outage Calendar</h3>
             <div class="calendar-toolbar">
-              <button type="button" class="btn-sm" aria-label="Попередній місяць" onclick="loadOutageCalendar(-1)">‹</button>
+              <button type="button" class="btn-sm" aria-label="Previous month" onclick="loadOutageCalendar(-1)">‹</button>
               <strong id="calendar-month"></strong>
-              <button type="button" class="btn-sm" aria-label="Наступний місяць" onclick="loadOutageCalendar(1)">›</button>
+              <button type="button" class="btn-sm" aria-label="Next month" onclick="loadOutageCalendar(1)">›</button>
             </div>
             <div class="calendar-grid">
-              <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span>
+              <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
             </div>
             <div class="calendar-grid" id="calendar-days"></div>
             <p class="stat-sub" id="calendar-status" role="status"></p>
@@ -1492,18 +1667,18 @@ PAGE = """<!doctype html>
 
           <!-- Detailed Periods Table -->
           <div style="margin-top:16px">
-            <div style="font-size:12px;font-weight:600;color:#bbb;margin-bottom:8px">Заплановані періоди відключень:</div>
+            <div style="font-size:12px;font-weight:600;color:#bbb;margin-bottom:8px">Scheduled outages</div>
             <div class="table-wrap">
               <table class="rec-table" id="outage-table">
                 <thead>
                   <tr>
-                    <th>Час</th>
-                    <th>Тривалість</th>
-                    <th>Статус</th>
+                    <th>Time</th>
+                    <th>Duration</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody id="outageTableBody">
-                  <tr><td colspan="3" style="text-align:center;color:#666">Завантаження розкладу...</td></tr>
+                  <tr><td colspan="3" style="text-align:center;color:#666">Loading schedule...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1511,13 +1686,13 @@ PAGE = """<!doctype html>
         </div>
       </div>
 
-      <!-- Блок із корисними сайтами та моніторингом -->
+      <!-- Links and monitoring -->
       <div class="card" id="useful-links-card">
         <div class="card-header">
           <div style="display:flex;align-items:center;gap:8px">
-            <h3>🔗 Корисні сервіси та оперативний моніторинг</h3>
+            <h3>🔗 Useful Services & Live Monitoring</h3>
           </div>
-          <span style="font-size:11px;color:#aaa">Швидкі посилання</span>
+          <span style="font-size:11px;color:#aaa">Quick links</span>
         </div>
         <div class="links-grid">
           <a href="https://map.war-monitor.org/" target="_blank" rel="noopener noreferrer" class="service-link-card">
@@ -1525,9 +1700,9 @@ PAGE = """<!doctype html>
             <div class="service-info">
               <div class="service-title-row">
                 <span class="service-title">War Monitor</span>
-                <span class="service-badge warn">Загрози LIVE</span>
+                <span class="service-badge warn">Live threats</span>
               </div>
-              <div class="service-desc">Мапа руху БпЛА, крилатих та балістичних ракет у реальному часі</div>
+              <div class="service-desc">Live map of drone, cruise missile, and ballistic missile activity</div>
               <div class="service-url">map.war-monitor.org ↗</div>
             </div>
           </a>
@@ -1537,9 +1712,9 @@ PAGE = """<!doctype html>
             <div class="service-info">
               <div class="service-title-row">
                 <span class="service-title">alerts.in.ua</span>
-                <span class="service-badge">Тривоги</span>
+                <span class="service-badge">Air alerts</span>
               </div>
-              <div class="service-desc">Офіційна мапа повітряних тривог по областях та районах України</div>
+              <div class="service-desc">Official air raid alert map for Ukraine’s regions and districts</div>
               <div class="service-url">alerts.in.ua ↗</div>
             </div>
           </a>
@@ -1549,9 +1724,9 @@ PAGE = """<!doctype html>
             <div class="service-info">
               <div class="service-title-row">
                 <span class="service-title">DeepStateMap</span>
-                <span class="service-badge ok">Фронт</span>
+                <span class="service-badge ok">Front line</span>
               </div>
-              <div class="service-desc">Інтерактивна мапа бойових дій, лінії зіткнення та підрозділів</div>
+              <div class="service-desc">Interactive map of hostilities, front lines, and units</div>
               <div class="service-url">deepstatemap.live ↗</div>
             </div>
           </a>
@@ -1561,9 +1736,9 @@ PAGE = """<!doctype html>
             <div class="service-info">
               <div class="service-title-row">
                 <span class="service-title">Windy</span>
-                <span class="service-badge info">Метео</span>
+                <span class="service-badge info">Weather</span>
               </div>
-              <div class="service-desc">Прогноз та радар вітру, висоти хмар, опадів та тиску</div>
+              <div class="service-desc">Forecasts and maps for wind, cloud height, precipitation, and pressure</div>
               <div class="service-url">windy.com ↗</div>
             </div>
           </a>
@@ -1572,10 +1747,10 @@ PAGE = """<!doctype html>
             <div class="service-icon" style="background:rgba(255,235,59,0.15);color:#ffee58">💡</div>
             <div class="service-info">
               <div class="service-title-row">
-                <span class="service-title">energy-ua Чернігів</span>
-                <span class="service-badge warn">Світло</span>
+                <span class="service-title">energy-ua Chernihiv</span>
+                <span class="service-badge warn">Power</span>
               </div>
-              <div class="service-desc">Графіки відключень електроенергії по Чернігівській області</div>
+              <div class="service-desc">Power outage schedules for Chernihiv Oblast</div>
               <div class="service-url">chernigiv.energy-ua.info ↗</div>
             </div>
           </a>
@@ -1587,95 +1762,151 @@ PAGE = """<!doctype html>
   <div id="chart-tip"></div>
 
   <div id="tab-days" class="tab-page">
-    <section class="infographic-section" aria-labelledby="military-title">
-      <h2 id="military-title">Military</h2>
-      <div class="info-grid">
-        <div class="card info-card invasion">
-          <h3>🇺🇦 Початок російсько-української війни</h3>
-          <div class="counter-total"><strong id="invasion-days">—</strong><span>днів</span></div>
-          <div class="ymd">
-            <div><b id="invasion-y">-</b><span>років</span></div>
-            <div><b id="invasion-m">-</b><span>місяців</span></div>
-            <div><b id="invasion-d">-</b><span>днів</span></div>
+    <div class="infographic-overview">
+      <section class="infographic-section card military-panel" aria-labelledby="military-title">
+        <h2 id="military-title">Military</h2>
+        <div class="info-grid">
+          <div class="info-card invasion">
+            <h3>🇺🇦 Start of the Russo-Ukrainian War</h3>
+            <div class="counter-total"><strong id="invasion-days">—</strong><span>days</span></div>
+            <div class="ymd">
+              <div><b id="invasion-y">-</b><span>yr</span></div>
+              <div><b id="invasion-m">-</b><span>mo</span></div>
+              <div><b id="invasion-d">-</b><span>days</span></div>
+            </div>
+            <div class="info-sub" id="invasion-sub">-</div>
           </div>
-          <div class="info-sub" id="invasion-sub">-</div>
-        </div>
 
-        <div class="card info-card war">
-          <h3>🇺🇦 Повномасштабна війна</h3>
-          <div class="counter-total"><strong id="war-days">—</strong><span>днів</span></div>
-          <div class="ymd">
-            <div><b id="war-y">-</b><span>років</span></div>
-            <div><b id="war-m">-</b><span>місяців</span></div>
-            <div><b id="war-d">-</b><span>днів</span></div>
+          <div class="info-card war">
+            <h3>🇺🇦 Full-Scale Invasion</h3>
+            <div class="counter-total"><strong id="war-days">—</strong><span>days</span></div>
+            <div class="ymd">
+              <div><b id="war-y">-</b><span>yr</span></div>
+              <div><b id="war-m">-</b><span>mo</span></div>
+              <div><b id="war-d">-</b><span>days</span></div>
+            </div>
+            <div class="info-sub" id="war-sub">-</div>
           </div>
-          <div class="info-sub" id="war-sub">-</div>
-        </div>
 
-        <div class="card info-card srv">
-          <h3>🪖 Моя служба</h3>
-          <div class="counter-total"><strong id="srv-days">—</strong><span>днів</span></div>
-          <div class="ymd">
-            <div><b id="srv-y">-</b><span>років</span></div>
-            <div><b id="srv-m">-</b><span>місяців</span></div>
-            <div><b id="srv-d">-</b><span>днів</span></div>
+          <div class="info-card srv">
+            <h3>🪖 My Service</h3>
+            <div class="counter-total"><strong id="srv-days">—</strong><span>days</span></div>
+            <div class="ymd">
+              <div><b id="srv-y">-</b><span>yr</span></div>
+              <div><b id="srv-m">-</b><span>mo</span></div>
+              <div><b id="srv-d">-</b><span>days</span></div>
+            </div>
+            <div class="info-sub" id="srv-sub">-</div>
           </div>
-          <div class="info-sub" id="srv-sub">-</div>
         </div>
+      </section>
+      <section class="infographic-section card birthday-panel" aria-labelledby="birthday-title">
+        <h2 id="birthday-title">Birthday</h2>
+        <div class="birthday-grid">
+          <div class="info-card">
+            <h3>Age</h3>
+            <div class="counter-total"><strong id="birthday-days">—</strong><span>days</span></div>
+            <div class="ymd">
+              <div><b id="birthday-y">-</b><span>yr</span></div>
+              <div><b id="birthday-m">-</b><span>mo</span></div>
+              <div><b id="birthday-d">-</b><span>days</span></div>
+            </div>
+            <div class="info-sub" id="birthday-sub">-</div>
+          </div>
+          <div class="info-card">
+            <h3>Until Next Birthday</h3>
+            <div class="counter-total"><strong id="birthday-until">—</strong><span>days</span></div>
+            <p class="info-sub" id="birthday-next-date"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+    <section class="infographic-section card countries-panel" aria-labelledby="countries-title">
+      <header>
+        <h2 id="countries-title">Travel</h2>
+        <button type="button" class="btn-sm" aria-haspopup="dialog" onclick="openSettings('country-search')">Edit List</button>
+      </header>
+      <div class="travel-summary">
+        <span><strong id="countries-count">—</strong> countries and territories</span>
+        <span><strong id="travel-region-count">—</strong> regions</span>
+        <span><strong id="travel-world-share">—</strong> of the world list</span>
       </div>
+      <progress class="travel-progress" id="travel-world-progress" aria-label="Share of visited countries and territories"></progress>
+      <div class="travel-regions" id="travel-regions"></div>
     </section>
-    <section class="infographic-section" aria-labelledby="birthday-title">
-      <h2 id="birthday-title">День народження</h2>
-      <div class="card info-card birthday">
-        <div>
-          <h3>Вік</h3>
-          <div class="counter-total"><strong id="birthday-days">—</strong><span>днів</span></div>
-          <div class="ymd">
-            <div><b id="birthday-y">-</b><span>років</span></div>
-            <div><b id="birthday-m">-</b><span>місяців</span></div>
-            <div><b id="birthday-d">-</b><span>днів</span></div>
+    <section class="infographic-section" aria-labelledby="media-title">
+      <h2 id="media-title">Books & Films</h2>
+      <div class="media-grid">
+        <article class="card media-card books">
+          <div class="card-header"><h3>Books <span class="stat-sub">· Goodreads</span></h3>
+            <button type="button" class="btn-sm" id="media-books-button" onclick="document.getElementById('media-books-file').click()">Import File</button>
           </div>
-          <div class="info-sub" id="birthday-sub">-</div>
-        </div>
-        <div>
-          <h3>До дня народження</h3>
-          <div class="counter-total"><strong id="birthday-until">—</strong><span>днів</span></div>
-          <p class="info-sub" id="birthday-next-date"></p>
-        </div>
+          <input id="media-books-file" type="file" accept=".csv,.zip" hidden onchange="importMedia('books', this)">
+          <div id="media-books-content"></div>
+          <p class="stat-sub" id="media-books-status" role="status"></p>
+        </article>
+        <article class="card media-card films">
+          <div class="card-header"><h3>Films <span class="stat-sub">· IMDb</span></h3>
+            <button type="button" class="btn-sm" id="media-films-button" onclick="document.getElementById('media-films-file').click()">Import File</button>
+          </div>
+          <input id="media-films-file" type="file" accept=".csv,.zip" hidden onchange="importMedia('films', this)">
+          <div id="media-films-content"></div>
+          <p class="stat-sub" id="media-films-status" role="status"></p>
+        </article>
       </div>
     </section>
   </div>
 
-  <div id="tab-settings" class="tab-page settings-panel">
-    <form class="card" id="settingsForm" onsubmit="event.preventDefault(); saveSettings();">
+  <dialog id="settings-dialog" class="settings-panel" aria-labelledby="settings-title">
+    <form id="settingsForm" onsubmit="event.preventDefault(); saveSettings();">
+      <header class="settings-header">
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" class="btn-sm" aria-label="Close settings" onclick="this.closest('dialog').close()">×</button>
+      </header>
       <div class="form-grid">
         <div class="form-group">
-          <label for="cfg-weather-lat">Широта (Lat) локації</label>
+          <label for="cfg-weather-lat">Latitude</label>
           <input type="number" step="any" id="cfg-weather-lat" placeholder="51.520">
         </div>
         <div class="form-group">
-          <label for="cfg-weather-lon">Довгота (Lon) локації</label>
+          <label for="cfg-weather-lon">Longitude</label>
           <input type="number" step="any" id="cfg-weather-lon" placeholder="30.744">
         </div>
         <div class="form-group" style="grid-column: span 2">
-          <label for="cfg-outage-target">Адреса / URL відключень (опційно, інакше авто за координатами)</label>
-          <input type="text" id="cfg-outage-target" placeholder="Автоматично за координатами або адреса">
+          <label for="cfg-outage-target">Outage address or URL (optional)</label>
+          <input type="text" id="cfg-outage-target" placeholder="Use coordinates automatically or enter an address">
         </div>
         <div class="form-group" style="grid-column: span 2">
-          <label for="cfg-service-start">Дата початку служби</label>
+          <label for="cfg-service-start">Service start date</label>
           <input type="date" id="cfg-service-start">
         </div>
         <div class="form-group" style="grid-column: span 2">
-          <label for="cfg-birthday">Дата народження</label>
+          <label for="cfg-birthday">Birth date</label>
           <input type="date" id="cfg-birthday">
         </div>
+        <div class="form-group" style="grid-column: span 2">
+          <label for="country-search">Visited countries</label>
+          <div class="country-picker">
+            <input type="search" id="country-search" placeholder="Search countries" oninput="updateCountryPicker()" onkeydown="if(event.key === 'Enter'){event.preventDefault(); addVisitedCountry()}">
+            <select id="country-choice" aria-label="Country"></select>
+            <button type="button" class="btn-sm" id="country-add" onclick="addVisitedCountry()">Add</button>
+          </div>
+          <ul class="country-list" id="countries-draft"></ul>
+          <p class="stat-sub">Click Save to apply your changes.</p>
+        </div>
       </div>
-      <button class="btn-sm" type="submit">Зберегти</button>
+      <footer class="settings-actions">
+        <span class="stat-sub" id="settings-status" role="status"></span>
+        <button class="btn-sm" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+        <button class="btn-sm" id="settings-save" type="submit" disabled>Save</button>
+      </footer>
     </form>
-  </div>
+  </dialog>
 
 <script>
 let healthRequestInFlight = false;
+let savedSettings = null;
+let settingsLoading = false;
 
 function switchTab(tabName){
   if(tabName === 'outage') tabName = 'weather';
@@ -1689,18 +1920,19 @@ function switchTab(tabName){
     loadOutageCalendar();
   } else if(tabName === 'days'){
     updateDayCounters();
+    loadMedia();
   } else if(tabName === 'main'){
     loadCharts();
   }
 }
 
-const kyivDateTime = new Intl.DateTimeFormat('uk-UA', {dateStyle:'short', timeStyle:'short', timeZone:'Europe/Kyiv'});
+const kyivDateTime = new Intl.DateTimeFormat('en-GB', {dateStyle:'short', timeStyle:'short', timeZone:'Europe/Kyiv'});
 
 async function loadBootHistory(){
   if(!document.getElementById('boot-history').open) return;
   const status = document.getElementById('boot-history-status');
   const list = document.getElementById('boot-history-rows');
-  status.textContent = 'Завантаження…';
+  status.textContent = 'Loading…';
   try{
     const response = await fetch('/api/boots');
     if(!response.ok) throw new Error();
@@ -1712,16 +1944,16 @@ async function loadBootHistory(){
       started.dateTime = when.toISOString();
       started.textContent = kyivDateTime.format(when);
       const duration = document.createElement('span');
-      duration.textContent = (boot.current ? 'Поточний · ' : '') + boot.duration;
+      duration.textContent = (boot.current ? 'Current · ' : '') + boot.duration;
       row.append(started, duration);
       return row;
     }));
     status.textContent = data.journal_available
-      ? 'Для попередніх запусків показано час між першим і останнім записами журналу.'
-      : 'Журнал попередніх запусків недоступний.';
+      ? 'Previous durations span the first and last journal entries for each boot.'
+      : 'Previous boot records are unavailable.';
   }catch{
     list.replaceChildren();
-    status.textContent = 'Не вдалося завантажити історію запусків.';
+    status.textContent = 'Could not load boot history.';
   }
 }
 
@@ -1743,9 +1975,9 @@ async function loadOutageCalendar(offset=0){
   const grid = document.getElementById('calendar-days');
   const status = document.getElementById('calendar-status');
   document.getElementById('calendar-month').textContent =
-    month.toLocaleDateString('uk-UA', {year:'numeric', month:'long', timeZone:'UTC'});
+    month.toLocaleDateString('en-GB', {year:'numeric', month:'long', timeZone:'UTC'});
   grid.replaceChildren();
-  status.textContent = 'Завантаження…';
+  status.textContent = 'Loading…';
   try{
     const response = await fetch('/api/db/outage_calendar?month=' + encodeURIComponent(key));
     if(!response.ok) throw new Error();
@@ -1761,17 +1993,17 @@ async function loadOutageCalendar(offset=0){
       const minutes = recorded.get(day);
       label.textContent = day;
       value.textContent = minutes === undefined ? '—'
-        : minutes % 60 ? Math.floor(minutes / 60) + 'г ' + minutes % 60 + 'хв' : minutes / 60 + ' год';
+        : minutes % 60 ? Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm' : minutes / 60 + ' h';
       cell.className = 'calendar-day ' + (minutes === undefined ? 'calendar-missing' : minutes === 0 ? 'calendar-zero' : 'calendar-outage');
       if(minutes > 0) cell.style.setProperty('--strength', Math.min(.9, .25 + minutes / 2160));
       if(day === 1) cell.style.gridColumnStart = startColumn;
-      cell.title = minutes === undefined ? 'Даних немає' : minutes + ' хв запланованих відключень';
+      cell.title = minutes === undefined ? 'No data' : minutes + ' min of scheduled outages';
       cell.append(label, value);
       grid.append(cell);
     }
-    status.textContent = 'Заплановані відключення · зелений: 0 год · сірий: немає даних';
+    status.textContent = 'Scheduled outages · Green: 0 h · Grey: no data';
   }catch{
-    if(request === outageCalendarRequest) status.textContent = 'Не вдалося завантажити календар.';
+    if(request === outageCalendarRequest) status.textContent = 'Could not load the calendar.';
   }
 }
 
@@ -1794,16 +2026,16 @@ function updateDayWidget(prefix, startDate, today, emptyHint=''){
     document.getElementById(`${prefix}-y`).textContent = '—';
     document.getElementById(`${prefix}-m`).textContent = '—';
     document.getElementById(`${prefix}-d`).textContent = '—';
-    document.getElementById(`${prefix}-sub`).textContent = startDate ? 'Дата ще не настала' : emptyHint;
+    document.getElementById(`${prefix}-sub`).textContent = startDate ? 'The date is in the future' : emptyHint;
     return;
   }
   const days = Math.floor((today - start) / 86400000);
   const duration = calendarDuration(start, today);
-  document.getElementById(`${prefix}-days`).textContent = days.toLocaleString('uk-UA');
+  document.getElementById(`${prefix}-days`).textContent = days.toLocaleString('en-GB');
   document.getElementById(`${prefix}-y`).textContent = duration.years;
   document.getElementById(`${prefix}-m`).textContent = duration.months;
   document.getElementById(`${prefix}-d`).textContent = duration.days;
-  document.getElementById(`${prefix}-sub`).textContent = `Від ${start.toLocaleDateString('uk-UA', {timeZone:'UTC'})}`;
+  document.getElementById(`${prefix}-sub`).textContent = `Since ${start.toLocaleDateString('en-GB', {timeZone:'UTC'})}`;
 }
 
 function nextBirthday(birthday, today){
@@ -1824,16 +2056,16 @@ function updateDayCounters(){
     .formatToParts(new Date());
   const part = type => Number(parts.find(item => item.type === type).value);
   const today = new Date(Date.UTC(part('year'), part('month') - 1, part('day')));
-  const birthday = document.getElementById('cfg-birthday').value;
+  const birthday = savedSettings?.birthday || '';
   updateDayWidget('invasion', '2014-02-19', today);
   updateDayWidget('war', '2022-02-24', today);
-  updateDayWidget('srv', document.getElementById('cfg-service-start').value, today, 'Вкажіть дату початку служби в налаштуваннях');
-  updateDayWidget('birthday', birthday, today, 'Вкажіть дату народження в налаштуваннях');
+  updateDayWidget('srv', savedSettings?.service_start || '', today, 'Set your service start date in Settings');
+  updateDayWidget('birthday', birthday, today, 'Set your birth date in Settings');
   const next = nextBirthday(birthday, today);
   const daysUntil = next === null ? null : (next - today) / 86400000;
-  document.getElementById('birthday-until').textContent = daysUntil === null ? '—' : daysUntil.toLocaleString('uk-UA');
-  document.getElementById('birthday-next-date').textContent = daysUntil === 0 ? 'Сьогодні!'
-    : next === null ? '' : next.toLocaleDateString('uk-UA', {dateStyle:'long', timeZone:'UTC'});
+  document.getElementById('birthday-until').textContent = daysUntil === null ? '—' : daysUntil.toLocaleString('en-GB');
+  document.getElementById('birthday-next-date').textContent = daysUntil === 0 ? 'Today!'
+    : next === null ? '' : next.toLocaleDateString('en-GB', {dateStyle:'long', timeZone:'UTC'});
 }
 
 function pad(n){return n.toString().padStart(2,'0');}
@@ -1849,9 +2081,9 @@ tickClock();
 let outageLoading = false;
 
 function formatDelta(minutes){
-  if (minutes < 60) return `${Math.round(minutes)} хв`;
+  if (minutes < 60) return `${Math.round(minutes)} min`;
   const h = (minutes / 60).toFixed(1);
-  return `${h} год`;
+  return `${h} h`;
 }
 
 async function loadOutage(force=false){
@@ -1860,23 +2092,23 @@ async function loadOutage(force=false){
   const btn = document.getElementById('btn-refresh-outage');
   if(btn) btn.disabled = true;
   const badge = document.getElementById('outage-updated-badge');
-  if(badge && force) badge.textContent = 'Оновлюється...';
+  if(badge && force) badge.textContent = 'Refreshing...';
 
   try{
     const res = await fetch(`/outage${force ? '?force=1' : ''}`);
     const data = await res.json();
     if(!data.ok){
       const locSub = document.getElementById('outage-location-sub');
-      if(locSub) locSub.textContent = data.error || 'Помилка отримання даних';
+      if(locSub) locSub.textContent = data.error || 'Could not fetch data';
       return;
     }
 
     const locSub = document.getElementById('outage-location-sub');
     if(locSub){
-      locSub.innerHTML = `📍 <b>${data.location}</b> (${data.display_name || 'визначено за координатами'})`;
+      locSub.innerHTML = `📍 <b>${data.location}</b> (${data.display_name || 'based on coordinates'})`;
     }
     if(badge){
-      badge.textContent = `Оновлено: ${data.updated_at || data.now_time}`;
+      badge.textContent = `Updated: ${data.updated_at || data.now_time}`;
     }
     const nowTimeEl = document.getElementById('outage-now-time');
     if(nowTimeEl) nowTimeEl.textContent = data.now_time;
@@ -1889,34 +2121,34 @@ async function loadOutage(force=false){
     if(data.is_outage_now){
       heroBanner.className = 'outage-hero warn';
       heroIcon.textContent = '🔴';
-      heroTitle.textContent = 'ЗАРАЗ ВІДКЛЮЧЕННЯ СВІТЛА';
+      heroTitle.textContent = 'POWER OUTAGE IN PROGRESS';
       const act = data.active_period;
-      heroDesc.textContent = act ? `Період з ${act.start_time} до ${act.end_time} (${formatDelta(act.duration_min)})` : 'Діє погодинне відключення';
+      heroDesc.textContent = act ? `From ${act.start_time} to ${act.end_time} (${formatDelta(act.duration_min)})` : 'A scheduled outage is in progress';
     } else {
       heroBanner.className = 'outage-hero ok';
       heroIcon.textContent = '🟢';
-      heroTitle.textContent = 'СВІТЛО Є';
+      heroTitle.textContent = 'POWER ON';
       if(data.next_outage){
-        heroDesc.textContent = `Наступне відключення очікується о ${data.next_outage.start_time} (через ${formatDelta(data.next_outage.delta_min)})`;
+        heroDesc.textContent = `Next outage expected at ${data.next_outage.start_time} (in ${formatDelta(data.next_outage.delta_min)})`;
       } else {
-        heroDesc.textContent = 'Відключень на найближчий час не заплановано';
+        heroDesc.textContent = 'No upcoming outages scheduled';
       }
     }
 
     const metricNext = document.getElementById('outage-metric-next');
     const metricNextSub = document.getElementById('outage-metric-next-sub');
     if(data.next_outage){
-      metricNext.textContent = `через ${formatDelta(data.next_outage.delta_min)}`;
+      metricNext.textContent = `in ${formatDelta(data.next_outage.delta_min)}`;
       metricNextSub.textContent = `${data.next_outage.start_time} – ${data.next_outage.end_time}`;
     } else {
-      metricNext.textContent = 'Немає';
-      metricNextSub.textContent = 'Більше відключень немає';
+      metricNext.textContent = 'None';
+      metricNextSub.textContent = 'No more outages today';
     }
 
     const metricTotal = document.getElementById('outage-metric-total');
     const metricTotalSub = document.getElementById('outage-metric-total-sub');
-    metricTotal.textContent = `${(data.total_outage_minutes / 60).toFixed(1)} год`;
-    metricTotalSub.textContent = `${data.periods.length} періоди(-ів) за добу`;
+    metricTotal.textContent = `${(data.total_outage_minutes / 60).toFixed(1)} h`;
+    metricTotalSub.textContent = `${data.periods.length} periods today`;
 
     const sourceLink = document.getElementById('outage-source-link');
     if(sourceLink && data.url){
@@ -1934,7 +2166,7 @@ async function loadOutage(force=false){
         const hour = Math.floor(idx / 2);
         const mins = (idx % 2) * 30;
         const timeStr = `${String(hour).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
-        const title = `${timeStr}: ${isOff ? 'Відключення світла' : 'Світло є'}`;
+        const title = `${timeStr}: ${isOff ? 'Power outage' : 'Power on'}`;
         return `<div class="timeline-slot ${isOff ? 'off' : 'on'}" title="${title}"></div>`;
       }).join('');
     }
@@ -1948,16 +2180,16 @@ async function loadOutage(force=false){
     const tbody = document.getElementById('outageTableBody');
     if(tbody){
       if(!data.periods || data.periods.length === 0){
-        tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#4caf50;padding:16px">✅ Відключень світла за графіком не заплановано</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#4caf50;padding:16px">✅ No power outages scheduled</td></tr>';
       } else {
         tbody.innerHTML = data.periods.map(p => {
           let badgeHtml = '';
           if(p.status === 'active'){
-            badgeHtml = '<span class="outage-badge active">🔴 Зараз</span>';
+            badgeHtml = '<span class="outage-badge active">🔴 Now</span>';
           } else if(p.status === 'upcoming'){
-            badgeHtml = `<span class="outage-badge upcoming">⏳ Через ${formatDelta(p.delta_min)}</span>`;
+            badgeHtml = `<span class="outage-badge upcoming">⏳ In ${formatDelta(p.delta_min)}</span>`;
           } else {
-            badgeHtml = '<span class="outage-badge passed">✓ Минуло</span>';
+            badgeHtml = '<span class="outage-badge passed">✓ Ended</span>';
           }
           return `
             <tr>
@@ -2018,7 +2250,7 @@ function drawChart(id, pts, opt, hover){
   if(!pts.length){
     ctx.fillStyle = '#666';
     ctx.textAlign = 'center';
-    ctx.fillText('Немає даних', W / 2, H / 2);
+    ctx.fillText('No data', W / 2, H / 2);
     return;
   }
 
@@ -2163,7 +2395,7 @@ function initChartHover(){
 }
 
 function chartStats(pts, unit, dec){
-  if(!pts.length) return 'немає даних';
+  if(!pts.length) return 'no data';
   const vals = pts.map(p => p.v);
   const min = Math.min(...vals), max = Math.max(...vals);
   const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
@@ -2201,7 +2433,7 @@ async function loadCharts(){
     const upd = document.getElementById('chart-updated');
     if(upd){
       const b = bme && bme.bucket_sec ? ` • avg/${bme.bucket_sec >= 86400 ? '1d' : '1h'}` : '';
-      upd.textContent = `${rows.length} точок${b} • ${new Date().toLocaleTimeString('uk-UA')}`;
+      upd.textContent = `${rows.length} points${b} • ${new Date().toLocaleTimeString('en-GB')}`;
     }
   }catch(e){
     console.error('Charts load error:', e);
@@ -2213,7 +2445,7 @@ async function loadCharts(){
 /* ---------- Outage monthly infographic ---------- */
 let omMonths = 12;
 let omRequest = 0;
-const MONTH_NAMES = ['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 function setOmMonths(m){
   omMonths = m;
@@ -2243,7 +2475,7 @@ async function loadOutageMonthly(){
     if(!rows.length){
       barsEl.innerHTML = '';
       sumEl.innerHTML = '';
-      noteEl.textContent = 'Поки немає накопичених даних (рахується щодня з графіка відключень)';
+      noteEl.textContent = 'No outage history has been recorded yet.';
       return;
     }
     const items = rows.map(r => {
@@ -2268,7 +2500,7 @@ async function loadOutageMonthly(){
     const worst = items.reduce((a, b) => (b.hours > a.hours ? b : a), items[0]);
     const best = items.reduce((a, b) => (b.hours < a.hours ? b : a), items[0]);
     const bestMinutes = Math.round(best.hours * 60);
-    const bestDuration = `${Math.floor(bestMinutes / 60)} год ${bestMinutes % 60} хв`;
+    const bestDuration = `${Math.floor(bestMinutes / 60)} h ${bestMinutes % 60} min`;
     const totalH = items.reduce((a, i) => a + i.hours, 0);
     const totalD = items.reduce((a, i) => a + i.days, 0);
     const totalMin = totalH * 60;
@@ -2276,30 +2508,30 @@ async function loadOutageMonthly(){
 
     sumEl.innerHTML = `
       <div class="outage-metric-card">
-        <span class="stat-label">Всього без світла</span>
-        <span class="stat-val" style="font-size:15px;color:#ff5252">${totalH.toFixed(0)} год</span>
-        <span class="stat-sub">${(totalH / 24).toFixed(1)} діб за ${totalD} дн. даних</span>
+        <span class="stat-label">Total time without power</span>
+        <span class="stat-val" style="font-size:15px;color:#ff5252">${totalH.toFixed(0)} h</span>
+        <span class="stat-sub">${(totalH / 24).toFixed(1)} days across ${totalD} days of data</span>
       </div>
       <div class="outage-metric-card">
-        <span class="stat-label">Середнє на добу</span>
-        <span class="stat-val" style="font-size:15px;color:#4fc3f7">${totalD ? (totalH / totalD).toFixed(1) : '0.0'} год</span>
-        <span class="stat-sub">${pctAll.toFixed(1)}% часу без світла</span>
+        <span class="stat-label">Daily average</span>
+        <span class="stat-val" style="font-size:15px;color:#4fc3f7">${totalD ? (totalH / totalD).toFixed(1) : '0.0'} h</span>
+        <span class="stat-sub">${pctAll.toFixed(1)}% of time without power</span>
       </div>
       <div class="outage-metric-card">
-        <span class="stat-label">${daily ? 'Найгірший день' : 'Найгірший місяць'}</span>
+        <span class="stat-label">${daily ? 'Worst day' : 'Worst month'}</span>
         <span class="stat-val" style="font-size:15px;color:#ffa726">${worst.full}</span>
-        <span class="stat-sub">${worst.hours.toFixed(0)} год${worst.partial ? ' (неповний)' : ''}</span>
+        <span class="stat-sub">${worst.hours.toFixed(0)} h${worst.partial ? ' (partial)' : ''}</span>
       </div>
       <div class="outage-metric-card">
-        <span class="stat-label">${daily ? 'Найкращий день' : 'Найкращий місяць'}</span>
+        <span class="stat-label">${daily ? 'Best day' : 'Best month'}</span>
         <span class="stat-val" style="font-size:15px;color:#81c784">${best.full}</span>
-        <span class="stat-sub">${bestDuration} без світла${best.partial ? ' (неповний)' : ''}</span>
+        <span class="stat-sub">${bestDuration} without power${best.partial ? ' (partial)' : ''}</span>
       </div>`;
 
     barsEl.innerHTML = items.map(i => {
       const h = Math.max(3, Math.round(i.hours / maxH * 150));
       const cls = 'om-bar' + (i.partial ? ' partial' : '') + (i === worst ? ' worst' : '');
-      const title = `${i.full}: ${i.hours.toFixed(1)} год без світла • ${i.perDay.toFixed(1)} год/добу • ${i.pct.toFixed(1)}% часу • дані за ${i.days} з ${i.dim} дн.`;
+      const title = `${i.full}: ${i.hours.toFixed(1)} h without power • ${i.perDay.toFixed(1)} h/day • ${i.pct.toFixed(1)}% of time • data for ${i.days} of ${i.dim} days`;
       return `<div class="om-col" title="${title}">
         <span class="om-val">${daily ? Number(i.hours.toFixed(2)) : i.hours.toFixed(0)}</span>
         <div class="${cls}" style="height:${h}px"></div>
@@ -2309,63 +2541,326 @@ async function loadOutageMonthly(){
 
     const anyPartial = items.some(i => i.partial);
     noteEl.textContent = daily
-      ? 'Заплановані відключення за наявні дні. Дні без даних пропущено.'
+      ? 'Scheduled outages for days with available data.'
       : anyPartial
-      ? 'Штриховані стовпчики: місяць неповний (дані накопичуються з дня, коли дашборд почав зберігати графік, або місяць ще триває). Значення - заплановані відключення за графіком.'
-      : 'Значення - заплановані відключення за графіком.';
+      ? 'Striped bars mark months with incomplete data or months still in progress. Values represent scheduled outages.'
+      : 'Values represent scheduled outages.';
   }catch(e){
     if(request !== omRequest) return;
     console.error('Monthly outage load error:', e);
-    noteEl.textContent = 'Помилка завантаження статистики';
+    noteEl.textContent = 'Could not load statistics';
   }
 }
 
-async function loadSettings(){
-  try{
-    const r = await fetch('/settings');
-    const c = await r.json();
-    document.getElementById('cfg-weather-lat').value = c.weather_lat ?? 51.520;
-    document.getElementById('cfg-weather-lon').value = c.weather_lon ?? 30.744;
-    const tgt = document.getElementById('cfg-outage-target');
-    if(tgt) tgt.value = c.outage_target ?? '';
-    const serviceStart = document.getElementById('cfg-service-start');
-    if(serviceStart) serviceStart.value = c.service_start ?? '';
-    document.getElementById('cfg-birthday').value = c.birthday ?? '';
-    updateDayCounters();
-  }catch(e){}
-}
-async function saveSettings(){
-  const weatherLat = document.getElementById('cfg-weather-lat').value;
-  const weatherLon = document.getElementById('cfg-weather-lon').value;
-  const outageTarget = document.getElementById('cfg-outage-target') ? document.getElementById('cfg-outage-target').value : '';
-  const serviceStart = document.getElementById('cfg-service-start') ? document.getElementById('cfg-service-start').value : '';
-  const birthday = document.getElementById('cfg-birthday').value;
-  try{
-    const url = `/settings/update?weather_lat=${encodeURIComponent(weatherLat)}&weather_lon=${encodeURIComponent(weatherLon)}&outage_target=${encodeURIComponent(outageTarget)}&service_start=${encodeURIComponent(serviceStart)}&birthday=${encodeURIComponent(birthday)}`;
-    const r = await fetch(url);
-    const j = await r.json();
-    if(j.ok){
-      alert('Налаштування збережено!');
-      updateDayCounters();
-      loadOutage(true);
-    } else {
-      alert(j.error || 'Помилка збереження');
+const countryNames = new Intl.DisplayNames(['en-GB'], {type:'region'});
+const countryNamesUk = new Intl.DisplayNames(['uk'], {type:'region'});
+const countryRegions = __COUNTRY_REGIONS__;
+const countryCodes = Object.values(countryRegions).flat();
+const countryChoices = countryCodes.map(code => ({code, name:countryNames.of(code), ukrainian:countryNamesUk.of(code)}))
+  .sort((a,b) => a.name.localeCompare(b.name,'en-GB'));
+let visitedCountries = [];
+let draftCountries = [];
+
+function renderCountries(list, codes, editable){
+  list.replaceChildren();
+  for(const {code,name} of countryChoices.filter(country => codes.includes(country.code))){
+    const item = document.createElement('li');
+    const flag = String.fromCodePoint(...Array.from(code, letter => letter.charCodeAt(0) + 127397));
+    item.textContent = flag + ' ' + name;
+    if(editable){
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Remove ' + name);
+      remove.onclick = () => {
+        draftCountries = draftCountries.filter(country => country !== code);
+        updateCountryPicker();
+        document.getElementById('country-search').focus();
+      };
+      item.append(remove);
     }
-  }catch(e){ alert('Помилка збереження'); }
+    list.append(item);
+  }
+}
+
+function updateCountryPicker(){
+  const search = document.getElementById('country-search').value.trim().toLowerCase();
+  const choice = document.getElementById('country-choice');
+  choice.replaceChildren();
+  for(const {code,name,ukrainian} of countryChoices){
+    if(draftCountries.includes(code)) continue;
+    if(![code,name,ukrainian].some(text => text.toLowerCase().includes(search))) continue;
+    choice.add(new Option(name, code));
+  }
+  if(!choice.options.length) choice.add(new Option('No matches', ''));
+  document.getElementById('country-add').disabled = !choice.value;
+  renderCountries(document.getElementById('countries-draft'), draftCountries, true);
+}
+
+function addVisitedCountry(){
+  const code = document.getElementById('country-choice').value;
+  if(!code || draftCountries.includes(code)) return;
+  draftCountries.push(code);
+  const search = document.getElementById('country-search');
+  search.value = '';
+  updateCountryPicker();
+  search.focus();
+}
+
+function showVisitedCountries(){
+  const visited = new Set(visitedCountries);
+  const regions = Object.entries(countryRegions).map(([name, codes]) => ({
+    name, total: codes.length, visited: codes.filter(code => visited.has(code))
+  }));
+  const count = regions.reduce((total, region) => total + region.visited.length, 0);
+  const regionCount = regions.filter(region => region.visited.length).length;
+  document.getElementById('countries-count').textContent = count + ' of ' + countryCodes.length;
+  document.getElementById('travel-region-count').textContent = regionCount + ' of ' + regions.length;
+  document.getElementById('travel-world-share').textContent = (count / countryCodes.length).toLocaleString('en-GB', {
+    style:'percent', maximumFractionDigits:1
+  });
+  const world = document.getElementById('travel-world-progress');
+  world.max = countryCodes.length;
+  world.value = count;
+
+  const grid = document.getElementById('travel-regions');
+  const openRegions = new Set(Array.from(grid.querySelectorAll('details[open]'), region => region.dataset.region));
+  const firstRender = !grid.childElementCount;
+  const mostVisited = regions.reduce((best, region) => region.visited.length > best.visited.length ? region : best, regions[0]);
+  grid.replaceChildren(...regions.map(region => {
+    const card = document.createElement('details');
+    card.className = 'travel-region';
+    card.dataset.region = region.name;
+    card.open = openRegions.has(region.name) || (firstRender && region === mostVisited && region.visited.length > 0);
+    const heading = document.createElement('summary');
+    const stats = document.createElement('strong');
+    stats.textContent = region.visited.length + ' of ' + region.total;
+    heading.append(region.name + ' ', stats);
+    const progress = document.createElement('progress');
+    progress.className = 'travel-progress';
+    progress.max = region.total;
+    progress.value = region.visited.length;
+    progress.setAttribute('aria-label', region.name + ': visited');
+    heading.append(progress);
+    card.append(heading);
+    if(region.visited.length){
+      const list = document.createElement('ul');
+      list.className = 'country-list';
+      renderCountries(list, region.visited, false);
+      card.append(list);
+    }else{
+      const empty = document.createElement('p');
+      empty.className = 'stat-sub';
+      empty.textContent = 'No visited countries or territories yet.';
+      card.append(empty);
+    }
+    return card;
+  }));
+}
+
+const mediaLabels = {
+  books: {file:'library.csv', total:'Read', queue:'Want to read', scale:5,
+          years:'Books read by year', recent:'Recently read'},
+  films: {file:'ratings.csv', total:'Films rated', queue:'Series rated', scale:10,
+          years:'Film ratings by year', recent:'Recently rated films'}
+};
+
+function mediaElement(tag, text, className){
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if(className) element.className = className;
+  return element;
+}
+
+function renderMedia(kind, summary){
+  const el = document.getElementById('media-' + kind + '-content');
+  const labels = mediaLabels[kind];
+  el.replaceChildren();
+  if(!summary){
+    el.append(mediaElement('p', 'Upload ' + labels.file + ' or a ZIP export.', 'stat-sub'));
+    return;
+  }
+  const stats = mediaElement('div', '', 'media-stats');
+  for(const [value, label] of [
+    [summary.count, labels.total], [summary.queue, labels.queue],
+    [summary.average === null ? '—' : summary.average.toLocaleString('en-GB') + '/' + labels.scale, 'My average rating']
+  ]){
+    const stat = mediaElement('div', '', 'stat-box media-stat');
+    stat.append(mediaElement('strong', value.toLocaleString('en-GB')), mediaElement('span', label, 'stat-sub'));
+    stats.append(stat);
+  }
+  el.append(stats);
+  const years = Object.keys(summary.years).map(Number).sort((a,b) => a-b);
+  if(years.length){
+    const last = years.at(-1);
+    const first = Math.max(years[0], last - 6);
+    const values = Array.from({length:last-first+1}, (_,i) => summary.years[first+i] || 0);
+    const max = Math.max(...values);
+    const chart = mediaElement('div', '', 'media-chart');
+    values.forEach((count,index) => {
+      const year = first + index;
+      const bar = mediaElement('div', '', 'media-year');
+      bar.title = year + ': ' + count;
+      const fill = mediaElement('i', '');
+      fill.style.height = (count / max * 100) + '%';
+      bar.append(mediaElement('span', count), fill, mediaElement('span', year));
+      chart.append(bar);
+    });
+    el.append(mediaElement('h4', labels.years, 'stat-sub'), chart);
+  }
+  if(summary.dated < summary.count){
+    el.append(mediaElement('p', 'Undated: ' + (summary.count - summary.dated), 'stat-sub'));
+  }
+  if(summary.genres.length){
+    const genres = mediaElement('div', '', 'media-genres');
+    for(const [genre,count] of summary.genres) genres.append(mediaElement('span', genre + ' · ' + count));
+    el.append(mediaElement('h4', 'Most-rated genres', 'stat-sub'), genres);
+  }
+  if(summary.recent.length){
+    const recent = mediaElement('ul', '', 'media-recent');
+    for(const [stamp,title] of summary.recent){
+      const row = mediaElement('li', '');
+      const time = mediaElement('time', stamp.split('-').reverse().join('.'));
+      time.dateTime = stamp;
+      row.append(mediaElement('span', title), time);
+      recent.append(row);
+    }
+    el.append(mediaElement('h4', labels.recent, 'stat-sub'), recent);
+  }
+  const date = kyivDateTime.format(new Date(summary.imported*1000));
+  el.append(mediaElement('p', 'Imported ' + date + ' · records in file: ' + summary.total, 'stat-sub'));
+}
+
+let mediaChange = 0;
+
+async function loadMedia(){
+  const version = mediaChange;
+  try{
+    const response = await fetch('/api/media');
+    if(!response.ok) throw new Error();
+    const data = await response.json();
+    if(version !== mediaChange) return;
+    for(const kind of Object.keys(mediaLabels)) renderMedia(kind, data[kind]);
+  }catch{
+    for(const kind of Object.keys(mediaLabels)){
+      document.getElementById('media-' + kind + '-status').textContent = 'Could not load data.';
+    }
+  }
+}
+
+async function importMedia(kind, input){
+  const file = input.files[0];
+  input.value = '';
+  if(!file) return;
+  const status = document.getElementById('media-' + kind + '-status');
+  const button = document.getElementById('media-' + kind + '-button');
+  button.disabled = true;
+  status.textContent = 'Importing…';
+  try{
+    const response = await fetch('/api/media/' + kind, {
+      method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file
+    });
+    const data = await response.json();
+    if(!response.ok) throw new Error(data.error);
+    mediaChange++;
+    renderMedia(kind, data);
+    status.textContent = 'Updated.';
+  }catch(error){
+    status.textContent = error.message || 'Import failed.';
+  }finally{
+    button.disabled = false;
+  }
+}
+
+function fillSettingsForm(c){
+  document.getElementById('cfg-weather-lat').value = c.weather_lat ?? 51.520;
+  document.getElementById('cfg-weather-lon').value = c.weather_lon ?? 30.744;
+  document.getElementById('cfg-outage-target').value = c.outage_target ?? '';
+  document.getElementById('cfg-service-start').value = c.service_start ?? '';
+  document.getElementById('cfg-birthday').value = c.birthday ?? '';
+  document.getElementById('country-search').value = '';
+  draftCountries = [...(c.visited_countries || [])];
+  updateCountryPicker();
+}
+
+function applySavedSettings(c){
+  savedSettings = c;
+  visitedCountries = c.visited_countries || [];
+  fillSettingsForm(c);
+  showVisitedCountries();
+  updateDayCounters();
+}
+
+function openSettings(focusId='cfg-weather-lat'){
+  const dialog = document.getElementById('settings-dialog');
+  const status = document.getElementById('settings-status');
+  status.textContent = savedSettings ? '' : 'Loading…';
+  if(savedSettings) fillSettingsForm(savedSettings);
+  else loadSettings();
+  dialog.showModal();
+  document.getElementById(focusId).focus();
+}
+
+async function loadSettings(){
+  if(settingsLoading) return;
+  settingsLoading = true;
+  const status = document.getElementById('settings-status');
+  try{
+    const response = await fetch('/settings', {cache:'no-store'});
+    if(!response.ok) throw new Error();
+    applySavedSettings(await response.json());
+    document.getElementById('settings-save').disabled = false;
+    status.textContent = '';
+  }catch{
+    status.textContent = 'Could not load settings. Reopen this panel to retry.';
+  }finally{
+    settingsLoading = false;
+  }
+}
+
+async function saveSettings(){
+  const save = document.getElementById('settings-save');
+  if(save.disabled) return;
+  save.disabled = true;
+  const status = document.getElementById('settings-status');
+  status.textContent = 'Saving…';
+  const params = new URLSearchParams({
+    weather_lat: document.getElementById('cfg-weather-lat').value,
+    weather_lon: document.getElementById('cfg-weather-lon').value,
+    outage_target: document.getElementById('cfg-outage-target').value,
+    service_start: document.getElementById('cfg-service-start').value,
+    birthday: document.getElementById('cfg-birthday').value,
+    visited_countries: draftCountries.join(',')
+  });
+  try{
+    const response = await fetch('/settings/update?' + params);
+    const result = await response.json();
+    if(!response.ok || !result.ok){
+      status.textContent = result.error || 'Could not save settings.';
+      return;
+    }
+    applySavedSettings(result.config);
+    document.getElementById('settings-dialog').close();
+    loadOutage(true);
+  }catch{
+    status.textContent = 'Could not save settings.';
+  }finally{
+    save.disabled = false;
+  }
 }
 
 async function sysReboot(){
-  if(!confirm("Перезавантажити Raspberry Pi?")) return;
+  if(!confirm("Restart Raspberry Pi?")) return;
   try{
     await fetch('/sys/reboot');
-    alert("Raspberry Pi перезавантажується...");
+    alert("Raspberry Pi is restarting...");
   }catch(e){}
 }
 async function sysShutdown(){
-  if(!confirm("Вимкнути Raspberry Pi?\\n\\nУвага: для наступного увімкнення знадобиться фізично перепідключити живлення.")) return;
+  if(!confirm("Shut down Raspberry Pi?\\n\\nTo start it again, reconnect power manually.")) return;
   try{
     await fetch('/sys/shutdown');
-    alert("Raspberry Pi вимикається...");
+    alert("Raspberry Pi is shutting down...");
   }catch(e){}
 }
 
@@ -2383,17 +2878,17 @@ async function pollHealth(){
     const bmePressure = document.getElementById('bme-pressure');
     const bmeSummary = document.getElementById('bme-summary');
     if(bme.available){
-      if(bmeStatus){ bmeStatus.className = 'status-badge ok'; bmeStatus.textContent = '● Підключено'; }
+      if(bmeStatus){ bmeStatus.className = 'status-badge ok'; bmeStatus.textContent = '● Connected'; }
       if(bmeTemp) bmeTemp.textContent = `${bme.temperature} °C`;
       if(bmeHumidity) bmeHumidity.textContent = `${bme.humidity} %`;
       if(bmePressure) bmePressure.textContent = `${bme.pressure} hPa`;
-      if(bmeSummary) bmeSummary.textContent = `Температура: ${bme.temperature} °C | Вологість: ${bme.humidity} % | Тиск: ${bme.pressure} hPa`;
+      if(bmeSummary) bmeSummary.textContent = `Temperature: ${bme.temperature} °C | Humidity: ${bme.humidity} % | Pressure: ${bme.pressure} hPa`;
     }else{
-      if(bmeStatus){ bmeStatus.className = 'status-badge bad'; bmeStatus.textContent = '⚠ Недоступний'; }
+      if(bmeStatus){ bmeStatus.className = 'status-badge bad'; bmeStatus.textContent = '⚠ Unavailable'; }
       if(bmeTemp) bmeTemp.textContent = '-';
       if(bmeHumidity) bmeHumidity.textContent = '-';
       if(bmePressure) bmePressure.textContent = '-';
-      if(bmeSummary) bmeSummary.textContent = bme.error ? `Помилка BME280: ${bme.error}` : 'BME280 недоступний';
+      if(bmeSummary) bmeSummary.textContent = bme.error ? `BME280 error: ${bme.error}` : 'BME280 unavailable';
     }
 
     if (h.sys_stats) {
@@ -2578,14 +3073,14 @@ function showPinInfo(pinNum){
   const infoEl = document.getElementById('pin-info-text');
   if(!def || !infoEl) return;
   let txt = `<b>Pin ${def.pin}</b>: ${def.name} (${def.sub})`;
-  if(def.device) txt += ` • <span style="color:#ffeb3b">Підключено: ${def.device}</span>`;
+  if(def.device) txt += ` • <span style="color:#ffeb3b">Connected: ${def.device}</span>`;
   if(def.gpio !== undefined && window.lastGpioState && window.lastGpioState[def.gpio]){
     const g = window.lastGpioState[def.gpio];
     txt += ` • Mode: <b>${g.mode.toUpperCase()}</b> • Level: <b>${g.level === 1 ? 'HIGH (1)' : 'LOW (0)'}</b>`;
   } else if(def.isPwr) {
-    txt += ` • Живлення`;
+    txt += ` • Power supply`;
   } else if(def.isGnd) {
-    txt += ` • Заземлення (GND)`;
+    txt += ` • Ground (GND)`;
   }
   infoEl.innerHTML = txt;
 }
@@ -2703,6 +3198,35 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        path = urlparse(self.path).path
+        kind = path.removeprefix("/api/media/")
+        if BME_ONLY or path != f"/api/media/{kind}" or kind not in MEDIA_EXPORTS:
+            self._json({"error": "Endpoint not found."}, 404)
+            return
+        if self.headers.get_content_type() != "application/octet-stream":
+            self._json({"error": "A CSV or ZIP file is required."}, 415)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            size = 0
+        if not 0 < size <= MEDIA_MAX_BYTES:
+            self._json({"error": "Choose a non-empty file up to 8 MB."}, 413)
+            return
+        try:
+            self.connection.settimeout(15)
+            payload = self.rfile.read(size)
+            if len(payload) != size:
+                raise ValueError("The file upload was incomplete.")
+            summary = summarize_media_export(kind, payload)
+        except (ValueError, csv.Error, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError) as error:
+            message = str(error) if isinstance(error, ValueError) and not isinstance(error, UnicodeError) else "Could not read the export."
+            self._json({"error": message}, 400)
+            return
+        thermal_db.save_media_summary(kind, summary)
+        self._json(thermal_db.media_summaries()[kind])
+
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
@@ -2715,6 +3239,10 @@ class Handler(BaseHTTPRequestHandler):
             if path not in ("/", "/api/db/bme280"):
                 self.send_error(404)
                 return
+
+        if path == "/api/media":
+            self._json(thermal_db.media_summaries())
+            return
 
         if path in FAVICON_FILES:
             filename = FAVICON_FILES[path]
@@ -2746,7 +3274,7 @@ class Handler(BaseHTTPRequestHandler):
                 page = page.replace("<body>", '<body class="bme-moved">')
             if not BME_ONLY:
                 page = page.replace("</title>", '</title><link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon-pi0-v3.ico"><link rel="apple-touch-icon" href="/favicon-pi0-v2.png">', 1)
-            body = page.encode()
+            body = page.replace("__COUNTRY_REGIONS__", json.dumps(COUNTRY_REGIONS)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
@@ -2762,15 +3290,24 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/settings/update":
-            birthday = parse_qs(parsed.query, keep_blank_values=True).get("birthday", [None])[0]
+            fields = parse_qs(parsed.query, keep_blank_values=True)
+            birthday = fields.get("birthday", [None])[0]
+            countries_raw = fields.get("visited_countries", [None])[0]
+            if countries_raw is not None:
+                countries = list(dict.fromkeys(countries_raw.split(","))) if countries_raw else []
+                if any(code not in COUNTRY_CODES for code in countries):
+                    self._json({"ok": False, "error": "The list contains an unknown country code."}, 400)
+                    return
             if birthday:
                 try:
                     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", birthday) or date.fromisoformat(birthday) > get_kyiv_now().date():
                         raise ValueError
                 except ValueError:
-                    self._json({"ok": False, "error": "Вкажіть дійсну дату народження, яка вже настала."}, 400)
+                    self._json({"ok": False, "error": "Enter a valid birth date that is not in the future."}, 400)
                     return
             with config_lock:
+                if countries_raw is not None:
+                    config["visited_countries"] = countries
                 if birthday is not None:
                     config["birthday"] = birthday
                 if "weather_lat" in qs:
@@ -2787,10 +3324,10 @@ class Handler(BaseHTTPRequestHandler):
                             config["weather_lon"] = value
                     except ValueError:
                         pass
-                if "outage_target" in qs:
-                    config["outage_target"] = qs["outage_target"][0].strip()
-                if "service_start" in qs:
-                    raw = qs["service_start"][0].strip()
+                if "outage_target" in fields:
+                    config["outage_target"] = fields["outage_target"][0].strip()
+                if "service_start" in fields:
+                    raw = fields["service_start"][0].strip()
                     if raw == "":
                         config["service_start"] = ""
                     else:
@@ -2869,7 +3406,7 @@ class Handler(BaseHTTPRequestHandler):
                 first = date.fromisoformat(month + "-01")
                 last = first.replace(day=monthrange(first.year, first.month)[1])
             except ValueError:
-                self._json({"error": "Некоректний місяць"}, 400)
+                self._json({"error": "Invalid month"}, 400)
                 return
             self._json({"rows": thermal_db.query_outage_dates(first, last)})
             return

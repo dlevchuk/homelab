@@ -18,6 +18,7 @@ class PingRebootTests(unittest.TestCase):
                              ('REBOOT=/sbin/reboot', 'REBOOT=mock_reboot'),
                              ('IP=/usr/bin/ip', 'IP=mock_ip'),
                              ('FAIL_FILE=/tmp/ping_reboot_fail_count', f'FAIL_FILE={fail}'),
+                             ('STATE_DIR=/var/lib/ping-reboot', f'STATE_DIR={root}'),
                              ('REBOOT_MARKER=/var/lib/ping-reboot/reboot-requested', f'REBOOT_MARKER={marker}'),  # pragma: allowlist secret -- filesystem path
                              ('MIN_UPTIME_SEC=600', 'MIN_UPTIME_SEC=0')]:
                 source = source.replace(old, new)
@@ -26,6 +27,7 @@ class PingRebootTests(unittest.TestCase):
             prelude = f'''mock_ping() {{ return "$NETWORK_STATUS"; }}
 mock_ip() {{ return 0; }}
 mock_reboot() {{ echo reboot >> '{reboots}'; }}
+systemctl() {{ return 1; }}
 sync() {{ return 0; }}
 '''
             def run(status=1):
@@ -44,3 +46,32 @@ sync() {{ return 0; }}
             for _ in range(3):
                 run()
             self.assertEqual(reboots.read_text().count('reboot'), 2)
+
+    def test_service_restart_requires_two_failures_and_rearms_on_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = SCRIPT.read_text().split('# 1. Prevent boot loops')[0]
+            source = source.replace('STATE_DIR=/var/lib/ping-reboot', f'STATE_DIR={root}')
+            source = source.replace('LOGGER=/usr/bin/logger', 'LOGGER=true')
+            source = source.replace('{{ thermal_port | default(8080) }}', '8080')
+            commands = """
+systemctl() {
+    case "$1" in
+        is-enabled) test "$3" = thermal-web.service ;;
+        show) echo active ;;
+        restart) echo "$3" ;;
+    esac
+}
+curl() { return "$HTTP_STATUS"; }
+for HTTP_STATUS in 1 1 1 0 1 1; do
+    check_service thermal-web.service check_thermal_web
+    check_service tailscaled.service check_tailscale
+    echo checked
+done
+"""
+            result = subprocess.run(['bash'], input=source + commands, text=True,
+                                    capture_output=True, check=True)
+            self.assertEqual(result.stdout.splitlines(), [
+                'checked', 'thermal-web.service', 'checked', 'checked', 'checked',
+                'checked', 'thermal-web.service', 'checked',
+            ])

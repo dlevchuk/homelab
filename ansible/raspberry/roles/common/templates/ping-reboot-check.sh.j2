@@ -8,8 +8,47 @@ REBOOT=/sbin/reboot
 IP=/usr/bin/ip
 FAIL_FILE=/tmp/ping_reboot_fail_count
 REBOOT_MARKER=/var/lib/ping-reboot/reboot-requested
+STATE_DIR=/var/lib/ping-reboot
+THERMAL_URL="http://127.0.0.1:{{ thermal_port | default(8080) }}/"
 MAX_FAILS=3
 MIN_UPTIME_SEC=600
+
+check_service() {
+    local unit=$1 probe=$2 state
+    local failures="$STATE_DIR/$unit.failures" attempted="$STATE_DIR/$unit.restarted"
+    systemctl is-enabled --quiet "$unit" 2>/dev/null || return 0
+    if "$probe"; then
+        if [ -f "$attempted" ]; then
+            $LOGGER -t ping-reboot "$unit health check recovered."
+        fi
+        rm -f "$failures" "$attempted"
+        return 0
+    fi
+    [ -f "$attempted" ] && return 0
+    if [ ! -f "$failures" ]; then
+        touch "$failures" && $LOGGER -t ping-reboot "$unit health check failed once."
+        return
+    fi
+    if touch "$attempted"; then
+        rm -f "$failures"
+        state=$(systemctl show --property=ActiveState --value "$unit")
+        $LOGGER -t ping-reboot "Restarting $unit after two failed health checks (state: $state)."
+        if ! systemctl restart --no-block "$unit"; then
+            $LOGGER -t ping-reboot "Could not queue restart of $unit."
+        fi
+    fi
+}
+
+check_thermal_web() {
+    curl --noproxy '*' --fail --silent --max-time 5 --output /dev/null "$THERMAL_URL"
+}
+
+check_tailscale() {
+    local status
+    status=$(timeout 8s tailscale status --json 2>/dev/null)
+    # Login-required and intentional shutdown states do not benefit from a restart.
+    grep -Eq '"BackendState"[[:space:]]*:[[:space:]]*"(Running|NeedsLogin|NeedsMachineAuth|Stopped)"' <<< "$status"
+}
 
 # 1. Prevent boot loops: do not reboot if system started less than 10 minutes ago
 UPTIME_SEC=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)
@@ -17,11 +56,14 @@ if [ "$UPTIME_SEC" -lt "$MIN_UPTIME_SEC" ]; then
     exit 0
 fi
 
+check_service thermal-web.service check_thermal_web
+
 # 2. Skip reboot check if Wi-Fi is operating in AP mode (hotspot fallback has no default gateway)
 if (command -v iw >/dev/null 2>&1 && iw dev wlan0 info 2>/dev/null | grep -q "type AP") || \
    (command -v nmcli >/dev/null 2>&1 && nmcli -t -f 802-11-wireless.mode connection show --active 2>/dev/null | grep -q "^ap$"); then
     $LOGGER -t ping-reboot "wlan0 is in AP mode. Skipping reboot check."
     [ -f "$FAIL_FILE" ] && rm -f "$FAIL_FILE"
+    rm -f "$STATE_DIR/tailscaled.service.failures"
     exit 0
 fi
 
@@ -34,8 +76,11 @@ if check_connectivity; then
     # Internet is available - reset fail counter and exit
     [ -f "$FAIL_FILE" ] && rm -f "$FAIL_FILE"
     rm -f "$REBOOT_MARKER"
+    check_service tailscaled.service check_tailscale
     exit 0
 fi
+
+rm -f "$STATE_DIR/tailscaled.service.failures"
 
 # Лише одна спроба reboot на збій. /tmp очищується при запуску, цей маркер — ні.
 # Скидаємо його тільки після успішної перевірки зовнішньої мережі.

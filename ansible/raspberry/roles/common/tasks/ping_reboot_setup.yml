@@ -14,6 +14,7 @@
     owner: root
     group: root
     mode: "0755"
+    validate: "/bin/bash -n %s"
 
 - name: Create cron task "ping reboot check"
   ansible.builtin.cron:

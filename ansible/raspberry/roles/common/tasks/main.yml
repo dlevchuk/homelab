@@ -2,6 +2,18 @@
 - name: Determine boot directory
   ansible.builtin.include_tasks: boot_dir.yml
 
+- name: Maintain Pi 4 APT sources
+  when: "'raspberry_pi4' in group_names"
+  tags: [pi4_bookworm_apt]
+  block:
+    - name: Detect the distribution release
+      ansible.builtin.setup:
+        gather_subset: ['!all', '!min', distribution]
+
+    - name: Maintain Bookworm APT sources
+      ansible.builtin.import_tasks: pi4_bookworm_apt.yml
+      when: ansible_facts['distribution_release'] == 'bookworm'
+
 - name: Setup SSH
   ansible.builtin.include_tasks: ssh_setup.yml
   when: enable_ssh_setup | default(true) | bool
@@ -9,10 +21,6 @@
 - name: Initial baseline setup
   ansible.builtin.include_tasks: initial_setup.yml
   when: enable_initial_setup | default(true) | bool
-
-- name: Setup ping reboot watchdog
-  ansible.builtin.include_tasks: ping_reboot_setup.yml
-  when: enable_ping_reboot | default(true) | bool
 
 - name: Setup hardware watchdog
   ansible.builtin.include_tasks: watchdog_setup.yml

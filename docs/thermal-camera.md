@@ -4,7 +4,7 @@
 
 The `thermal_cam` Ansible role deploys the Pi Zero dashboard for outage schedules and host telemetry, with a Raspberry Pi favicon marked **0** to distinguish it from Pi 5’s **5** favicon. The same dashboard collects and displays BME280 readings over SPI0.
 
-On Pi Zero, open the **Налаштування** tab to edit the location coordinates, outage address or URL, service start date and optional birth date. In **Інфографіка**, the **Military** section groups the counters from 19 February 2014, 24 February 2022 and the configured service start date. The separate **День народження** section shows age, elapsed days and days until the next birthday using the configured birth date and Kyiv calendar dates. For 29 February birthdays, the countdown uses 28 February in non-leap years. The monthly calendar is on the **Відключення світла** tab below **Години без світла**. In **Host System**, expand **Історія запусків Pi Zero** to see the current boot and the latest retained journal entries. Previous durations cover the logged intervals.
+On Pi Zero, click **Settings** to open a dialog over the current tab to edit the location coordinates, outage address or URL, service start date and optional birth date. **Infographics** uses the available page width and stacks its cards on narrow screens. On wide screens **Military** and **Birthday** sit side by side as equal-height cards. The **Military** card groups the counters from 19 February 2014, 24 February 2022 and the configured service start date. The separate **Birthday** section shows age, elapsed days and days until the next birthday using the configured birth date and Kyiv calendar dates. For 29 February birthdays, the countdown uses 28 February in non-leap years. The **Travel** panel shows visited countries and territories, coverage of seven regions, and expandable regional lists. The denominators are the 249 entries available in the picker. Grouping follows [UN M49](https://unstats.un.org/unsd/methodology/m49/overview/), with the Americas split into North and South America and the existing Taiwan code grouped in Asia. The panel’s **Edit List** button opens the same dialog at the country search. In **Settings**, search by Ukrainian or English name, add or remove countries, then save. The monthly calendar is on the **Power Outages & Services** tab below **Hours Without Power**. In **Host System**, expand **Pi Zero Boot History** to see the current boot and the latest retained journal entries. Previous durations cover the logged intervals.
 
 ## Camera archive
 
@@ -24,6 +24,14 @@ Power off both boards and the breadboard supply before moving the sensor. Connec
 | `CSB` | 24 | GPIO8 / SPI0 CE0 |
 
 The role enables SPI with `dtparam=spi=on` and uses `/dev/spidev0.0`. A BME280 responds with chip ID `0x60`. Open the Pi Zero dashboard at `http://<zero-host>:8080/` to see the readings and charts, or check `/health` for `bme280.available`. The database at `/home/pi/thermal_recordings/thermal.db` stores BME280 and outage history. The systemd timer syncs both with Supabase when credentials are configured.
+
+## Goodreads and IMDb
+
+In **Infographics → Books & Films**, use **Import File** in the relevant card. Goodreads accepts `library.csv`, and IMDb accepts `ratings.csv`. A ZIP containing one matching CSV also works. Files are limited to 8 MiB. Each successful import replaces only that provider’s summary in SQLite. A failed import leaves the previous summary intact.
+
+Pi Zero checks the private `dlevchuk/web-account-backup` repository every Monday at 03:00 Kyiv time via `thermal-media-sync.timer`. It imports only changed CSVs after the browser extension writes them to GitHub. Manual uploads also work. The timer uses a read-only repository deploy key. After replacing Pi Zero, register its new public key from `/home/pi/.ssh/id_thermal_media.pub` in the backup repository. Check the timer with `systemctl list-timers thermal-media-sync.timer` and the last import with `journalctl -u thermal-media-sync.service -n 20`.
+
+The reading chart uses Goodreads **Date Read** from the read shelf. The film chart uses IMDb **Date Rated** for movies and TV movies. Ratings for TV series and mini-series are counted separately. The database stores aggregates and up to three recent titles per provider.
 
 ## HTTP Endpoints
 

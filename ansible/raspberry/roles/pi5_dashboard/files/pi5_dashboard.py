@@ -52,7 +52,7 @@ def host_request(method, path, payload=None):
 # Hardware locks and state
 hw_lock = threading.Lock()
 pir_count = 0
-pir_last_time = "Ніколи"
+pir_last_time = "Never"
 pir_current_state = False
 auto_alarm_enabled = False
 led_current_mode = "off"  # "off", "color", "rainbow"
@@ -139,7 +139,7 @@ def send_ws2813_pixels(pixels, brightness=None):
     """pixels: list of (r, g, b) tuples"""
     global led_error
     if not spi:
-        led_error = "SPI недоступний"
+        led_error = "SPI unavailable"
         raise OSError(led_error)
     brightness = led_brightness if brightness is None else brightness
     buf = bytearray()
@@ -154,7 +154,7 @@ def send_ws2813_pixels(pixels, brightness=None):
             spi.xfer2(list(buf))
             led_error = None
         except Exception as e:
-            led_error = "Помилка передачі SPI"
+            led_error = "SPI transfer failed"
             print(f"[SPI] xfer error: {e}", flush=True)
             raise OSError(led_error) from e
 
@@ -277,7 +277,7 @@ def pir_monitor_thread():
                 try:
                     val = (gpio_req.get_value(25) == gpiod.line.Value.ACTIVE)
                 except Exception:
-                    gpio_error = "Помилка читання GPIO"
+                    gpio_error = "GPIO read failed"
                     time.sleep(0.1)
                     continue
                 gpio_error = None
@@ -312,15 +312,15 @@ def get_system_status():
     except (OSError, ValueError, http.client.HTTPException):
         metrics = {"gpio": {}, "cpu_temp": None, "fan_state": None,
                    "fan_pwm": None, "fan_rpm": None, "uptime": "-", "throttled": None}
-        host_error = "Host helper недоступний"
+        host_error = "Host helper unavailable"
     fan_rpm = metrics["fan_rpm"]
     return {
         **metrics,
         "hardware": {
-            "pir": "GPIO недоступний" if gpio_req is None else gpio_error,
-            "buzzer": "GPIO недоступний" if gpio_req is None else None,
-            "spi": "SPI недоступний" if spi is None else led_error,
-            "tachometer": host_error or ("Тахометр недоступний" if fan_rpm is None else None),
+            "pir": "GPIO unavailable" if gpio_req is None else gpio_error,
+            "buzzer": "GPIO unavailable" if gpio_req is None else None,
+            "spi": "SPI unavailable" if spi is None else led_error,
+            "tachometer": host_error or ("Tachometer unavailable" if fan_rpm is None else None),
         },
         "led_brightness": led_brightness,
         "led_error": led_error,
@@ -335,7 +335,7 @@ def get_system_status():
     }
 
 HTML_TEMPLATE = """<!DOCTYPE html>
-<html lang="uk">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1117,36 +1117,36 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <header>
     <div class="header-title">
       <h1>Raspberry Pi 5</h1>
-      <span class="badge" id="connection-status" role="status" __HARDWARE_HIDDEN__>Оновлення…</span>
+      <span class="badge" id="connection-status" role="status" __HARDWARE_HIDDEN__>Updating…</span>
     </div>
 
-    <nav class="dashboard-nav" aria-label="Сторінки дашборда">
-      <a href="/" __SERVICES_CURRENT__>Сервіси</a>
-      <a href="/sensors" __HARDWARE_CURRENT__>Датчики та піни</a>
+    <nav class="dashboard-nav" aria-label="Dashboard pages">
+      <a href="/" __SERVICES_CURRENT__>Services</a>
+      <a href="/sensors" __HARDWARE_CURRENT__>Sensors & Pins</a>
     </nav>
   </header>
 
   <main class="services-grid" id="services-page" __SERVICES_HIDDEN__>
     <div class="availability-overview stale">
-      <strong id="availability-summary" role="status">Очікування перевірок</strong>
+      <strong id="availability-summary" role="status">Waiting for checks</strong>
       <ul id="availability-outages" hidden></ul>
       <details class="availability-journal">
-        <summary>Журнал збоїв · 24 год</summary>
-        <ul id="availability-journal"><li>Завантаження…</li></ul>
+        <summary>Outage log · 24 h</summary>
+        <ul id="availability-journal"><li>Loading…</li></ul>
       </details>
     </div>
-    <p class="power-note" id="services-status" role="status">Завантаження…</p>
+    <p class="power-note" id="services-status" role="status">Loading…</p>
     <section class="service-section" aria-labelledby="infrastructure-title">
-      <h2 id="infrastructure-title">Інфраструктура</h2>
+      <h2 id="infrastructure-title">Infrastructure</h2>
       <ul class="service-list" id="infrastructure"></ul>
     </section>
     <section class="service-section" aria-labelledby="applications-title">
-      <h2 id="applications-title">Застосунки</h2>
+      <h2 id="applications-title">Applications</h2>
       <ul class="service-list" id="applications"></ul>
     </section>
     <aside class="dashboard-widgets">
       <section class="host-section" aria-labelledby="resources-title">
-        <h2 id="resources-title">Стан Pi 5</h2>
+        <h2 id="resources-title">Pi 5 Status</h2>
         <div class="host-card">
           <dl class="resource-list">
             <div class="resource-tile">
@@ -1159,45 +1159,45 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               <dd id="host-ram-capacity" class="resource-capacity"></dd>
             </div>
             <div class="resource-tile">
-              <dt>Диск /</dt>
+              <dt>Disk /</dt>
               <dd class="resource-ring" id="host-disk-ring"><span id="host-disk" class="resource-value">—</span></dd>
               <dd id="host-disk-capacity" class="resource-capacity"></dd>
             </div>
           </dl>
           <dl class="host-summary">
-            <div><dt>Аптайм</dt><dd id="host-uptime" class="resource-value">—</dd></div>
-            <div><dt>Load Average <small>(1 / 5 / 15 хв)</small></dt><dd id="host-load" class="resource-value">—</dd></div>
+            <div><dt>Uptime</dt><dd id="host-uptime" class="resource-value">—</dd></div>
+            <div><dt>Load Average <small>(1 / 5 / 15 min)</small></dt><dd id="host-load" class="resource-value">—</dd></div>
           </dl>
           <div class="host-history">
-            <h3>Історія за 1 годину</h3>
-            <figure class="history-chart"><figcaption>CPU</figcaption><div id="host-cpu-history" class="history-bars" role="img" aria-label="Історія CPU"></div></figure>
-            <figure class="history-chart"><figcaption>RAM</figcaption><div id="host-ram-history" class="history-bars" role="img" aria-label="Історія RAM"></div></figure>
-            <div class="history-scale"><span>−60 хв</span><span>−30 хв</span><span>Зараз</span></div>
+            <h3>Last Hour</h3>
+            <figure class="history-chart"><figcaption>CPU</figcaption><div id="host-cpu-history" class="history-bars" role="img" aria-label="CPU history"></div></figure>
+            <figure class="history-chart"><figcaption>RAM</figcaption><div id="host-ram-history" class="history-bars" role="img" aria-label="RAM history"></div></figure>
+            <div class="history-scale"><span>−60 min</span><span>−30 min</span><span>Now</span></div>
             <p id="host-history-peaks" class="history-peaks" hidden></p>
-            <p id="host-history-empty" class="resource-freshness">Збір даних…</p>
+            <p id="host-history-empty" class="resource-freshness">Collecting data…</p>
           </div>
           <p id="host-freshness" class="resource-freshness" role="status" hidden></p>
         </div>
       </section>
       <section class="card" aria-labelledby="bookmarks-title">
-        <div class="card-head"><h2 id="bookmarks-title">Закладки</h2></div>
+        <div class="card-head"><h2 id="bookmarks-title">Bookmarks</h2></div>
         <div id="dashboard-bookmarks"></div>
       </section>
     </aside>
   </main>
 
   <main class="main-grid" __HARDWARE_HIDDEN__>
-    <!-- Ліва колонка: Керування датчиками та пристроями -->
+    <!-- Left column: Device controls -->
     <section class="col sensor-column" aria-labelledby="sensor-controls-title">
-      <h2 id="sensor-controls-title">Керування пристроями</h2>
+      <h2 id="sensor-controls-title">Device Controls</h2>
       <div id="control-status" role="status"></div>
 
-      <!-- Датчик руху HC-SR505 -->
+      <!-- HC-SR505 Motion Sensor -->
       <div class="card">
         <div class="card-head">
-          <h2>Датчик руху HC-SR505</h2>
+          <h2>HC-SR505 Motion Sensor</h2>
           <label class="switch-label">
-            <span>Авто-тривога</span>
+            <span>Auto Alarm</span>
             <label class="switch">
               <input type="checkbox" id="chk-auto-alarm" onchange="toggleAutoAlarm(this.checked)">
               <span class="slider"></span>
@@ -1208,107 +1208,107 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <div class="pir-banner" id="pir-banner">
           <div class="pir-status-txt">
             <div class="pir-pulse"></div>
-            <span id="pir-text">Опитування...</span>
+            <span id="pir-text">Checking…</span>
           </div>
           <span style="font-size:12px; color:var(--text-dim);">Pin 22 (GPIO 25)</span>
         </div>
 
         <div class="stat-grid">
           <div class="stat-box">
-            <span class="stat-label">За цей запуск</span>
+            <span class="stat-label">This session</span>
             <span class="stat-val" id="stat-pir-count">0</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">Останній рух</span>
+            <span class="stat-label">Last motion</span>
             <span class="stat-val" id="stat-pir-last" style="font-size:14px">-</span>
           </div>
         </div>
         <details class="motion-history" id="motion-history" ontoggle="loadMotionHistory()">
-          <summary>Історія спрацювань</summary>
-          <div class="history-tools"><label>Період <select id="history-period" onchange="loadMotionHistory()"><option value="hour">Остання година</option><option value="today">Сьогодні</option></select></label><span id="history-count"></span></div>
-          <div id="motion-chart" role="img" aria-label="Активність руху"></div>
-          <p class="power-note">Збережені події · останні 20 у списку · архів до 1000</p>
-          <ol id="pir-history"><li>Завантаження історії…</li></ol>
+          <summary>Motion History</summary>
+          <div class="history-tools"><label>Period <select id="history-period" onchange="loadMotionHistory()"><option value="hour">Last hour</option><option value="today">Today</option></select></label><span id="history-count"></span></div>
+          <div id="motion-chart" role="img" aria-label="Motion activity"></div>
+          <p class="power-note">Latest 20 events shown · up to 1,000 stored</p>
+          <ol id="pir-history"><li>Loading history…</li></ol>
         </details>
       </div>
 
       <div class="card led-card">
-        <div class="card-head"><h2>Адресні світлодіоди WS2813-2</h2></div>
+        <div class="card-head"><h2>WS2813-2 Addressable LEDs</h2></div>
         <p class="power-note" id="led-hardware-status"></p>
         <div class="led-overview"><div class="led-preview" id="led-preview"></div>
-          <div><strong id="led-mode-label">Вимкнено</strong><p>2 світлодіоди · SPI / Pin 19</p></div></div>
-        <label class="brightness-control" for="led-brightness">Яскравість <output id="brightness-value">100%</output></label>
+          <div><strong id="led-mode-label">Off</strong><p>2 LEDs · SPI / Pin 19</p></div></div>
+        <label class="brightness-control" for="led-brightness">Brightness <output id="brightness-value">100%</output></label>
         <input type="range" id="led-brightness" min="0" max="100" value="100" oninput="document.getElementById('brightness-value').textContent=this.value+'%'" onchange="setBrightness(Number(this.value))">
         <div id="led-control-status" role="status"></div>
-        <div class="led-presets" aria-label="Режими світлодіодів">
-          <button data-led-mode="rainbow" onclick="setLedMode('rainbow')">Веселка</button>
-          <button data-led-color="0,255,0" onclick="setLedColor(0,255,0)">Зелений</button>
-          <button data-led-color="0,120,255" onclick="setLedColor(0,120,255)">Синій</button>
-          <button data-led-color="255,0,0" onclick="setLedColor(255,0,0)">Червоний</button>
-          <button data-led-color="255,180,0" onclick="setLedColor(255,180,0)">Жовтий</button>
-          <button data-led-color="200,0,255" onclick="setLedColor(200,0,255)">Фіолетовий</button>
-          <button data-led-color="200,200,200" onclick="setLedColor(200,200,200)">Білий</button>
-          <button data-led-mode="off" onclick="setLedMode('off')">Вимкнути</button>
+        <div class="led-presets" aria-label="LED modes">
+          <button data-led-mode="rainbow" onclick="setLedMode('rainbow')">Rainbow</button>
+          <button data-led-color="0,255,0" onclick="setLedColor(0,255,0)">Green</button>
+          <button data-led-color="0,120,255" onclick="setLedColor(0,120,255)">Blue</button>
+          <button data-led-color="255,0,0" onclick="setLedColor(255,0,0)">Red</button>
+          <button data-led-color="255,180,0" onclick="setLedColor(255,180,0)">Yellow</button>
+          <button data-led-color="200,0,255" onclick="setLedColor(200,0,255)">Purple</button>
+          <button data-led-color="200,200,200" onclick="setLedColor(200,200,200)">White</button>
+          <button data-led-mode="off" onclick="setLedMode('off')">Turn Off</button>
         </div>
       </div>
 
-      <!-- Зумер MH-FMD -->
+      <!-- MH-FMD Buzzer -->
       <div class="card">
         <div class="card-head">
-          <h2>Зумер (MH-FMD Buzzer)</h2>
+          <h2>MH-FMD Buzzer</h2>
           <span style="font-size:12px; color:var(--text-dim)">Pin 18 (GPIO 24)</span>
         </div>
         <p class="power-note" id="buzzer-hardware-status"></p>
         <div class="btn-row">
-          <button class="btn-green" onclick="triggerBuzzer('beep')">Короткий сигнал</button>
-          <button class="btn-caution" onclick="triggerBuzzer('alarm')">Сирена тривоги</button>
+          <button class="btn-green" onclick="triggerBuzzer('beep')">Short Beep</button>
+          <button class="btn-caution" onclick="triggerBuzzer('alarm')">Siren</button>
         </div>
       </div>
 
-      <!-- Вентилятор SC1148 Active Cooler -->
+      <!-- SC1148 Active Cooler -->
       <div class="card">
         <div class="card-head">
           <h2>Active Cooler SC1148</h2>
-          <span style="font-size:12px; color:var(--text-dim)">ШІМ Pin 12 (GPIO 18)</span>
+          <span style="font-size:12px; color:var(--text-dim)">PWM Pin 12 (GPIO 18)</span>
         </div>
-        <div class="fan-power"><span>Стан кулера</span><strong id="fan-power-state">Невідомо</strong></div>
-        <p class="power-note">За тахометром і ШІМ · напруга живлення не вимірюється</p>
+        <div class="fan-power"><span>Fan status</span><strong id="fan-power-state">Unknown</strong></div>
+        <p class="power-note">Based on tachometer and PWM readings</p>
         <div class="stat-grid">
           <div class="stat-box">
-            <span class="stat-label">Температура CPU</span>
+            <span class="stat-label">CPU temperature</span>
             <span class="stat-val" id="fan-temp">-</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">Рівень кулера</span>
+            <span class="stat-label">Fan level</span>
             <span class="stat-val" id="fan-state">-</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">ШІМ (0-255)</span>
+            <span class="stat-label">PWM (0-255)</span>
             <span class="stat-val" id="fan-pwm">-</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">Оберти (RPM)</span>
+            <span class="stat-label">Speed (RPM)</span>
             <span class="stat-val" id="fan-rpm">-</span>
           </div>
         </div>
         <div class="btn-row">
-          <button id="fan-auto" onclick="setFan('auto')" disabled>Авто</button>
-          <button id="fan-on" class="btn-green" onclick="setFan(true)" disabled>Максимальні оберти</button>
-          <button id="fan-off" class="btn-caution" onclick="setFan(false)" disabled>Вимкнути кулер</button>
+          <button id="fan-auto" onclick="setFan('auto')" disabled>Auto</button>
+          <button id="fan-on" class="btn-green" onclick="setFan(true)" disabled>Full Speed</button>
+          <button id="fan-off" class="btn-caution" onclick="setFan(false)" disabled>Turn Off</button>
         </div>
-        <p class="power-note">Авто — крива температури ОС. Ручні команди тимчасові: тепловий захист залишається активним.</p>
+        <p class="power-note">Auto follows the OS temperature curve. Manual controls are temporary and thermal protection stays active.</p>
         <div id="fan-control-status" role="status"></div>
       </div>
 
     </section>
 
-    <!-- Права колонка: Схема підключення + 40-Pin Pinout -->
+    <!-- Right column: Wiring and 40-pin pinout -->
     <section class="col sensor-column" aria-labelledby="sensor-wiring-title">
-      <h2 id="sensor-wiring-title">Підключення та GPIO</h2>
+      <h2 id="sensor-wiring-title">Wiring & GPIO</h2>
       <div class="card">
         <div class="wiring-heading">
-          <p>Оберіть модуль або пін, щоб побачити пов’язані з’єднання.</p>
-          <label><input type="checkbox" id="show-all-pins" onchange="renderPinout()"> Усі 40 пінів</label></div>
+          <p>Select a module or pin to highlight its connections.</p>
+          <label><input type="checkbox" id="show-all-pins" onchange="renderPinout()"> Show all 40 pins</label></div>
         <div class="wiring-panel">
           <div class="circuit-wrap">
 
@@ -1321,7 +1321,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               </div>
               <div>
                 <div class="pinout-title">Raspberry Pi 5</div>
-                <div class="pinout-subtitle">Фізичний пін · BCM GPIO · стан</div>
+                <div class="pinout-subtitle">Physical pin · BCM GPIO · state</div>
               </div>
             </div>
 
@@ -1330,7 +1330,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             </div>
 
             <div id="pin-info-bar">
-              <span id="pin-info-text">💡 Наведіть курсор або натисніть на пін для перегляду деталей</span>
+              <span id="pin-info-text">💡 Hover over or select a pin for details</span>
               <span id="pin-legend" style="font-size:10px;opacity:0.8;display:flex;gap:6px">
                 <span style="color:var(--pin-5v)">● 5V</span>
                 <span style="color:var(--pin-3v3)">● 3.3V</span>
@@ -1353,11 +1353,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                   <div class="ywrobot-rails">
                     <div class="ywrobot-rail r5v">
                       <div class="bb-mod-dot dot-red"></div>
-                      +5V вихід → червона рейка макетки
+                      +5 V output → red breadboard rail
                     </div>
                     <div class="ywrobot-rail rgnd">
                       <div class="bb-mod-dot dot-black"></div>
-                      GND → синя рейка (земля)
+                      GND → blue ground rail
                     </div>
                   </div>
                 </div>
@@ -1369,14 +1369,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
-                    <span class="bb-rail-desc">Живить: SC1148, MH-FMD, WS2813, HC-SR505</span>
+                    <span class="bb-rail-desc">Powers: SC1148, MH-FMD, WS2813, HC-SR505</span>
                   </div>
                   <div class="bb-rail rail-gnd">
                     <span class="bb-rail-label">GND</span>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
-                    <span class="bb-rail-desc">Спільна земля з Pi 5 • пін 20</span>
+                    <span class="bb-rail-desc">Shared ground with Pi 5 · pin 20</span>
                   </div>
                 </div>
 
@@ -1386,38 +1386,38 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                   <!-- SC1148 Active Cooler -->
                   <div class="bb-module" data-device="fan">
                     <button class="bb-mod-title module-select" type="button" onclick="selectModule('fan')">SC1148 Active Cooler</button>
-                    <details class="module-details"><summary>Живлення та підключення</summary>
+                    <details class="module-details"><summary>Power and wiring</summary>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-red"></div>
-                      <span>Червоний · +5 В ← шина +5 В YwRobot</span>
+                      <span>Red · +5 V ← YwRobot +5 V rail</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-black"></div>
-                      <span>Чорний · GND ← спільна шина (пін 20 Pi 5)</span>
+                      <span>Black · GND ← shared rail (Pi 5 pin 20)</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-blue"></div>
-                      <span>Синій · PWM ← фіз. пін 12 (GPIO18)</span>
+                      <span>Blue · PWM ← physical pin 12 (GPIO18)</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-yellow"></div>
-                      <span>Жовтий · Tach → фіз. пін 16 (GPIO23)</span>
+                      <span>Yellow · Tach → physical pin 16 (GPIO23)</span>
                     </div>
-                    <p class="power-note">Перед підключенням знеструм Pi 5 і макетку.</p>
+                    <p class="power-note">Disconnect power from Pi 5 and the breadboard before wiring.</p>
                     </details>
                   </div>
 
                   <!-- MH-FMD Buzzer -->
                   <div class="bb-module" data-device="buzzer">
-                    <button class="bb-mod-title module-select" type="button" onclick="selectModule('buzzer')">MH-FMD Зумер</button>
-                    <details class="module-details"><summary>Живлення та підключення</summary>
+                    <button class="bb-mod-title module-select" type="button" onclick="selectModule('buzzer')">MH-FMD Buzzer</button>
+                    <details class="module-details"><summary>Power and wiring</summary>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-red"></div>
-                      <span>+ ← рейка +5V</span>
+                      <span>+ ← +5 V rail</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-black"></div>
-                      <span>GND ← рейка GND</span>
+                      <span>GND ← GND rail</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-blue"></div>
@@ -1429,14 +1429,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                   <!-- WS2813-2 LEDs -->
                   <div class="bb-module" data-device="led">
                     <button class="bb-mod-title module-select" type="button" onclick="selectModule('led')">WS2813-2 LED × 2</button>
-                    <details class="module-details"><summary>Живлення та підключення</summary>
+                    <details class="module-details"><summary>Power and wiring</summary>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-red"></div>
-                      <span>+5V ← рейка +5V</span>
+                      <span>+5V ← +5 V rail</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-black"></div>
-                      <span>GND ← рейка GND</span>
+                      <span>GND ← GND rail</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-purple"></div>
@@ -1452,28 +1452,28 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                   <!-- HC-SR505 PIR -->
                   <div class="bb-module" data-device="pir" id="pir-module-card">
                     <button class="bb-mod-title module-select" type="button" onclick="selectModule('pir')">HC-SR505 PIR</button>
-                    <details class="module-details"><summary>Живлення та підключення</summary>
+                    <details class="module-details"><summary>Power and wiring</summary>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-red"></div>
-                      <span>+ ← рейка +5V</span>
+                      <span>+ ← +5 V rail</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-black"></div>
-                      <span>GND ← рейка GND (середній контакт)</span>
+                      <span>GND ← GND rail (middle pin)</span>
                     </div>
                     <div class="bb-mod-row">
                       <div class="bb-mod-dot dot-green"></div>
                       <span>OUT → Pin 22 (GPIO 25)</span>
                     </div>
                     <div style="margin-top:5px; font-size:9px; color:var(--text-dim);" id="pir-module-status">
-                      ⬤ Очікування...
+                      ⬤ Waiting…
                     </div>
                     </details>
                   </div>
 
                 </div><!-- /bb-modules -->
               </div><!-- /breadboard -->
-              <p style="font-size:12px;color:var(--text-dim)">🔋 RTC батарейка → окремий роз’єм J5 / BAT</p>
+              <p style="font-size:12px;color:var(--text-dim)">🔋 RTC battery → dedicated J5 / BAT connector</p>
             </div><!-- /breadboard-wrap -->
           </div><!-- /circuit-wrap -->
         </div><!-- /wiring-panel -->
@@ -1506,22 +1506,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       { pin: 10, name: "GPIO 15", sub: "RXD / UART", type: "uart", gpio: 15 },
       // Pair 6: Pin 11 & Pin 12
       { pin: 11, name: "GPIO 17", sub: "General IO", type: "gpio", gpio: 17 },
-      { pin: 12, name: "GPIO 18", sub: "PWM0_CHAN2", type: "pcm", gpio: 18, device: "🌀 Кулер PWM" },
+      { pin: 12, name: "GPIO 18", sub: "PWM0_CHAN2", type: "pcm", gpio: 18, device: "🌀 Fan PWM" },
       // Pair 7: Pin 13 & Pin 14
       { pin: 13, name: "GPIO 27", sub: "General IO", type: "gpio", gpio: 27 },
       { pin: 14, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true },
       // Pair 8: Pin 15 & Pin 16
       { pin: 15, name: "GPIO 22", sub: "General IO", type: "gpio", gpio: 22 },
-      { pin: 16, name: "GPIO 23", sub: "Вхід тахометра", type: "gpio", gpio: 23, device: "🌀 Кулер Tach" },
+      { pin: 16, name: "GPIO 23", sub: "Tachometer input", type: "gpio", gpio: 23, device: "🌀 Fan tach" },
       // Pair 9: Pin 17 & Pin 18
       { pin: 17, name: "3v3 Power", sub: "3.3V DC", type: "pwr3", isPwr: true },
-      { pin: 18, name: "GPIO 24", sub: "Вихід сигналу", type: "gpio", gpio: 24, device: "🔔 Зумер I/O" },
+      { pin: 18, name: "GPIO 24", sub: "Signal output", type: "gpio", gpio: 24, device: "🔔 Buzzer I/O" },
       // Pair 10: Pin 19 & Pin 20
       { pin: 19, name: "GPIO 10", sub: "MOSI / SPI0", type: "spi", gpio: 10, device: "💡 WS2813 DIN" },
-      { pin: 20, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true, device: "⏚ GND макетки" },
+      { pin: 20, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true, device: "⏚ Breadboard ground" },
       // Pair 11: Pin 21 & Pin 22
       { pin: 21, name: "GPIO 9", sub: "MISO / SPI0", type: "spi", gpio: 9 },
-      { pin: 22, name: "GPIO 25", sub: "Вхід", type: "gpio", gpio: 25, device: "👁️ PIR OUT" },
+      { pin: 22, name: "GPIO 25", sub: "Input", type: "gpio", gpio: 25, device: "👁️ PIR OUT" },
       // Pair 12: Pin 23 & Pin 24
       { pin: 23, name: "GPIO 11", sub: "SCLK / SPI0", type: "spi", gpio: 11 },
       { pin: 24, name: "GPIO 8", sub: "CE0 / SPI0", type: "spi", gpio: 8 },
@@ -1611,21 +1611,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const state = gpioState[pin.gpio];
       let info = `<b>Pin ${pin.pin}</b>`;
       if (pin.name) info += `: ${pin.name} (${pin.sub})`;
-      if (pin.device) info += ` • <span style="color:var(--sensor-green)">Підключено за схемою: ${pin.device}</span>`;
+      if (pin.device) info += ` • <span style="color:var(--sensor-green)">Wired device: ${pin.device}</span>`;
       if (state) {
-        const level = { hi: 'Високий (1)', lo: 'Низький (0)' }[state.level] || 'Невідомо';
-        info += ` • Режим: <b>${gpioModeLabel(state.mode)}</b> • Рівень: <b>${level}</b>`;
+        const level = { hi: 'High (1)', lo: 'Low (0)' }[state.level] || 'Unknown';
+        info += ` • Mode: <b>${gpioModeLabel(state.mode)}</b> • Level: <b>${level}</b>`;
       } else if (pin.isPwr) {
-        info += ' • Живлення';
+        info += ' • Power';
       } else if (pin.isGnd) {
-        info += ' • Заземлення (GND)';
+        info += ' • Ground (GND)';
       }
       document.getElementById('pin-info-text').innerHTML = info;
     }
 
     function gpioModeLabel(mode) {
-      const labels = {ip: 'Вхід', op: 'Вихід', no: 'Не налаштовано'};
-      return labels[mode] || (/^a[0-9]+$/i.test(mode) ? 'Альт. функція ' + mode.slice(1) : 'Невідомо');
+      const labels = {ip: 'Input', op: 'Output', no: 'Unconfigured'};
+      return labels[mode] || (/^a[0-9]+$/i.test(mode) ? 'Alt function ' + mode.slice(1) : 'Unknown');
     }
     function updatePinoutState(states) {
       gpioState = states;
@@ -1695,38 +1695,38 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const period = document.getElementById('history-period').value;
       try {
         const response = await fetch('/api/motion?period=' + period, {signal: AbortSignal.timeout(5000)});
-        if (!response.ok) throw new Error('Історія недоступна');
+        if (!response.ok) throw new Error('History unavailable');
         const report = await response.json();
         if (request !== historyRequest) return;
         lastHistoryFetch = Date.now();
-        document.getElementById('history-count').textContent = report.count + ' спрацювань';
+        document.getElementById('history-count').textContent = report.count + ' events';
         const chart = document.getElementById('motion-chart');
         chart.replaceChildren();
-        chart.setAttribute('aria-label', report.count + ' спрацювань за вибраний період');
+        chart.setAttribute('aria-label', report.count + ' events in the selected period');
         const max = Math.max(1, ...report.buckets);
         report.buckets.forEach((count, index) => {
           const bar = document.createElement('div');
           bar.style.height = (3 + count / max * 57) + 'px';
           bar.className = count ? 'chart-bar active' : 'chart-bar';
           const date = new Date((report.start + index * report.bucket_seconds) * 1000);
-          bar.title = date.toLocaleTimeString('uk-UA', {hour:'2-digit',minute:'2-digit'}) + ': ' + count;
+          bar.title = date.toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'}) + ': ' + count;
           chart.append(bar);
         });
         const history = document.getElementById('pir-history');
         history.replaceChildren();
         for (const timestamp of report.events) {
           const row = document.createElement('li');
-          const label = document.createElement('span'); label.textContent = 'Виявлено рух';
+          const label = document.createElement('span'); label.textContent = 'Motion detected';
           const date = document.createElement('time');
           date.dateTime = new Date(timestamp * 1000).toISOString();
-          date.textContent = new Date(timestamp * 1000).toLocaleString('uk-UA');
+          date.textContent = new Date(timestamp * 1000).toLocaleString('en-GB');
           row.append(label, date); history.append(row);
         }
         if (!report.events.length) {
-          const row = document.createElement('li'); row.textContent = 'За цей період спрацювань немає'; history.append(row);
+          const row = document.createElement('li'); row.textContent = 'No motion events in this period'; history.append(row);
         }
       } catch (error) {
-        if (request === historyRequest) document.getElementById('history-count').textContent = 'Не вдалося оновити історію';
+        if (request === historyRequest) document.getElementById('history-count').textContent = 'Could not refresh history';
       }
     }
     async function updateStatus() {
@@ -1738,8 +1738,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         if (!res.ok) throw new Error('Status unavailable');
         const data = await res.json();
         document.body.classList.remove('data-stale');
-        badge.textContent = 'Підключено';
-        badge.title = 'Оновлено: ' + new Date().toLocaleTimeString('uk-UA');
+        badge.textContent = 'Connected';
+        badge.title = 'Updated: ' + new Date().toLocaleTimeString('en-GB');
 
         // System stats
 
@@ -1756,15 +1756,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           pirStatus.textContent = hardware.pir;
         } else if (data.pir_state) {
           pirBanner.classList.add('active');
-          pirText.textContent   = 'Виявлено рух';
+          pirText.textContent   = 'Motion detected';
           pirCard.classList.add('pir-highlight');
-          pirStatus.textContent = 'Виявлено рух';
+          pirStatus.textContent = 'Motion detected';
           pirStatus.style.color = 'var(--sensor-green)';
         } else {
           pirBanner.classList.remove('active');
-          pirText.textContent   = 'Руху немає';
+          pirText.textContent   = 'No motion';
           pirCard.classList.remove('pir-highlight');
-          pirStatus.textContent = 'Очікування…';
+          pirStatus.textContent = 'Waiting…';
           pirStatus.style.color = '';
         }
         document.getElementById('stat-pir-count').textContent = data.pir_count;
@@ -1777,13 +1777,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           loadMotionHistory();
         }
         document.getElementById('fan-power-state').textContent =
-          hardware.tachometer ? hardware.tachometer : data.fan_rpm > 0 ? 'Працює' :
-          data.fan_rpm === 0 && data.fan_pwm > 0 ? 'Немає обертів' :
-          data.fan_rpm === 0 && data.fan_pwm === 0 ? 'Зупинений' : 'Невідомо';
+          hardware.tachometer ? hardware.tachometer : data.fan_rpm > 0 ? 'Running' :
+          data.fan_rpm === 0 && data.fan_pwm > 0 ? 'No rotation' :
+          data.fan_rpm === 0 && data.fan_pwm === 0 ? 'Stopped' : 'Unknown';
 
         // Fan stats
         document.getElementById('fan-temp').textContent  = data.cpu_temp ? data.cpu_temp + '°C' : '-';
-        document.getElementById('fan-state').textContent = data.fan_state === null ? '-' : 'Рівень ' + data.fan_state + '/4';
+        document.getElementById('fan-state').textContent = data.fan_state === null ? '-' : 'Level ' + data.fan_state + '/4';
         document.getElementById('fan-auto').disabled = data.fan_state === null;
         document.getElementById('fan-on').disabled = data.fan_state === null;
         document.getElementById('fan-off').disabled = data.fan_state === null;
@@ -1798,13 +1798,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           slider.value = data.led_brightness;
           document.getElementById('brightness-value').textContent = data.led_brightness + '%';
         }
-        slider.disabled = Boolean(hardware.spi && hardware.spi === 'SPI недоступний');
-        document.getElementById('led-hardware-status').textContent = hardware.spi || 'SPI доступний · підтверджується передача команди';
-        document.getElementById('buzzer-hardware-status').textContent = hardware.buzzer || 'GPIO доступний';
+        slider.disabled = Boolean(hardware.spi && hardware.spi === 'SPI unavailable');
+        document.getElementById('led-hardware-status').textContent = hardware.spi || 'SPI available';
+        document.getElementById('buzzer-hardware-status').textContent = hardware.buzzer || 'GPIO available';
         document.querySelectorAll('[onclick^="triggerBuzzer"]').forEach(button => button.disabled = Boolean(hardware.buzzer));
         document.getElementById('chk-auto-alarm').disabled = Boolean(hardware.pir);
         const color = (data.led_color || []).join(',');
-        let ledLabel = mode === 'unknown' ? 'Стан не підтверджено' : mode === 'rainbow' ? 'Веселка' : mode === 'off' ? 'Вимкнено' : 'Власний колір';
+        let ledLabel = mode === 'unknown' ? 'State unconfirmed' : mode === 'rainbow' ? 'Rainbow' : mode === 'off' ? 'Off' : 'Custom colour';
         document.querySelectorAll('.led-presets button').forEach(button => {
           const active = button.dataset.ledMode === mode || (mode === 'color' && button.dataset.ledColor === color);
           button.setAttribute('aria-pressed', String(active));
@@ -1830,7 +1830,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         }
 
       } catch (e) {
-        badge.textContent = 'Немає зв’язку';
+        badge.textContent = 'Disconnected';
         document.body.classList.add('data-stale');
         console.error('Update error:', e);
       } finally { statusBusy = false; }
@@ -1938,11 +1938,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         const unhealthy = container.status.includes('(unhealthy)');
         const starting = container.status.includes('(health: starting)');
         const labels = {
-          running: 'Працює', exited: 'Зупинено', created: 'Створено',
-          paused: 'На паузі', restarting: 'Перезапуск', dead: 'Збій', missing: 'Відсутній',
+          running: 'Running', exited: 'Stopped', created: 'Created',
+          paused: 'Paused', restarting: 'Restarting', dead: 'Failed', missing: 'Missing',
         };
         status.className = 'service-state' + (container.state === 'running' && !unhealthy && !starting ? ' running' : '');
-        status.textContent = unhealthy ? 'Збій' : starting ? 'Запуск' : labels[container.state] ?? container.state;
+        status.textContent = unhealthy ? 'Failed' : starting ? 'Starting' : labels[container.state] ?? container.state;
         status.title = container.status;
         row.append(status);
       }
@@ -1950,8 +1950,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         const label = document.createElement('span');
         const stale = checksFailed || !check || Date.now() / 1000 - check.updated_at > 120;
         label.className = 'service-check' + (stale ? ' stale' : check.available ? ' available' : '');
-        const result = check?.available ? 'Доступний · ' + check.latency_ms + ' мс' : 'Недоступний';
-        label.textContent = check ? result : 'Очікує на перевірку';
+        const result = check?.available ? 'Available · ' + check.latency_ms + ' ms' : 'Unavailable';
+        label.textContent = check ? result : 'Awaiting check';
         if (stale && check) label.textContent = result + ' · ' + formatSampleTime(check.updated_at);
         if (check) label.dataset.checkedAt = check.updated_at;
         label.title = label.textContent + (check?.status ? ' · HTTP ' + check.status : '');
@@ -2000,7 +2000,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function formatSampleTime(seconds) {
-      return new Date(seconds * 1000).toLocaleTimeString('uk-UA');
+      return new Date(seconds * 1000).toLocaleTimeString('en-GB');
     }
 
     function renderHostHistory(history) {
@@ -2025,12 +2025,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         const peak = bars.length ? Math.max(...[...buckets.values()].map(sample => sample[index])) : null;
         if (peak !== null) peaks.push(key.toUpperCase() + ' ' + peak + '%');
         chart.replaceChildren(...bars);
-        chart.setAttribute('aria-label', key.toUpperCase() + ' за останню годину' +
-          (peak !== null ? ' · пік ' + peak + '%' : ' · даних поки немає'));
+        chart.setAttribute('aria-label', key.toUpperCase() + ' over the last hour' +
+          (peak !== null ? ' · peak ' + peak + '%' : ' · no data yet'));
       }
       const peakLabel = document.getElementById('host-history-peaks');
       peakLabel.hidden = !peaks.length;
-      peakLabel.textContent = 'Пік: ' + peaks.join(' · ');
+      peakLabel.textContent = 'Peak: ' + peaks.join(' · ');
       document.getElementById('host-history-empty').hidden = peaks.length > 0;
     }
 
@@ -2051,13 +2051,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       status.closest('.host-card').classList.toggle('data-stale', stale);
       status.hidden = !stale;
       status.textContent = lastHostUpdate
-        ? 'Застарілі дані · ' + formatSampleTime(lastHostUpdate) : 'Показники Pi 5 недоступні';
+        ? 'Stale data · ' + formatSampleTime(lastHostUpdate) : 'Pi 5 metrics unavailable';
       if (Array.isArray(sample?.history)) renderHostHistory(sample.history);
       if (!data) return;
       const uptime = data?.uptime_seconds;
       const minutes = Math.floor(uptime / 60);
       const days = Math.floor(minutes / 1440);
-      const duration = [days ? days + ' дн' : '', Math.floor(minutes / 60) % 24 + ' год', minutes % 60 + ' хв'];
+      const duration = [days ? days + ' d' : '', Math.floor(minutes / 60) % 24 + ' h', minutes % 60 + ' min'];
       document.getElementById('host-uptime').textContent = uptime == null ? '—' : duration.filter(Boolean).join(' ');
       document.getElementById('host-load').textContent =
         data?.load_average?.map(value => value.toFixed(2)).join(' / ') ?? '—';
@@ -2081,10 +2081,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function formatOutageDuration(seconds) {
       const minutes = Math.floor(Math.max(0, seconds) / 60);
-      if (!minutes) return 'менш ніж хвилину';
+      if (!minutes) return 'less than a minute';
       const days = Math.floor(minutes / 1440);
       const hours = Math.floor(minutes / 60) % 24;
-      return [days && days + ' дн', hours && hours + ' год', minutes % 60 && minutes % 60 + ' хв']
+      return [days && days + ' d', hours && hours + ' h', minutes % 60 && minutes % 60 + ' min']
         .filter(Boolean).join(' ');
     }
 
@@ -2097,16 +2097,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         const entry = document.createElement('li');
         const title = document.createElement('strong');
         title.textContent = name;
-        const start = new Date(incident.started_at * 1000).toLocaleString('uk-UA');
+        const start = new Date(incident.started_at * 1000).toLocaleString('en-GB');
         const end = incident.ended_at != null
-          ? ' · відновлено ' + new Date(incident.ended_at * 1000).toLocaleString('uk-UA')
-          : ' · триває';
-        entry.append(title, ' · збій від ' + start + end);
+          ? ' · recovered ' + new Date(incident.ended_at * 1000).toLocaleString('en-GB')
+          : ' · ongoing';
+        entry.append(title, ' · down since ' + start + end);
         rows.push(entry);
       }
       if (!rows.length) {
         const entry = document.createElement('li');
-        entry.textContent = incidents === null ? 'Журнал тимчасово недоступний' : 'Збоїв за добу не зафіксовано';
+        entry.textContent = incidents === null ? 'Outage log temporarily unavailable' : 'No outages recorded in the last 24 hours';
         rows.push(entry);
       }
       if (journal.textContent !== rows.map(item => item.textContent).join('')) journal.replaceChildren(...rows);
@@ -2121,8 +2121,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const available = fresh.length - unavailable.length;
       const unknown = links.size - fresh.length;
       const text = fresh.length
-        ? 'Доступно ' + available + ' із ' + links.size + (unknown ? ' · Без свіжих даних — ' + unknown : '')
-        : 'Немає свіжих даних про доступність';
+        ? 'Available ' + available + ' of ' + links.size + (unknown ? ' · No recent data — ' + unknown : '')
+        : 'No recent availability data';
       summary.closest('.availability-overview').classList.toggle('stale', !fresh.length);
       if (summary.textContent !== text) summary.textContent = text;
       outages.hidden = !unavailable.length;
@@ -2130,9 +2130,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         const item = document.createElement('li');
         const since = checks[href].unavailable_since;
         item.textContent = since
-          ? name + ' недоступний ' + formatOutageDuration(now - since)
-          : name + ' недоступний';
-        if (since) item.title = 'Перша невдала перевірка: ' + new Date(since * 1000).toLocaleString('uk-UA');
+          ? name + ' unavailable for ' + formatOutageDuration(now - since)
+          : name + ' unavailable';
+        if (since) item.title = 'First failed check: ' + new Date(since * 1000).toLocaleString('en-GB');
         return item;
       });
       if (outages.textContent !== rows.map(item => item.textContent).join('')) outages.replaceChildren(...rows);
@@ -2144,7 +2144,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     function showServiceFreshness(status, stale) {
       status.hidden = !stale;
       status.textContent = lastContainerUpdate
-        ? 'Застарілі дані контейнерів · ' + formatSampleTime(lastContainerUpdate) : 'Показники контейнерів недоступні';
+        ? 'Stale container data · ' + formatSampleTime(lastContainerUpdate) : 'Container metrics unavailable';
       document.querySelectorAll('.service-section').forEach(section => section.classList.toggle('data-stale', stale));
     }
     async function updateServices() {
@@ -2170,7 +2170,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               const container = byName.get(service.container);
               if (container) listedContainers.add(container.name);
               const missing = containers !== null && service.container && !container;
-              return serviceRow(title, service, missing ? {state: 'missing', status: 'Контейнер відсутній'} : container, availableIcons, lastChecks?.[service.href], checks === null);
+              return serviceRow(title, service, missing ? {state: 'missing', status: 'Container missing'} : container, availableIcons, lastChecks?.[service.href], checks === null);
             }));
             document.getElementById(name.toLowerCase()).replaceChildren(...rows);
           }
@@ -2311,7 +2311,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             try:
                 self._json(motion_report(period))
             except ValueError:
-                self._json({"error": "Некоректний період"}, status=400)
+                self._json({"error": "Invalid period"}, status=400)
         elif parsed.path == "/api/status":
             status = get_system_status()
             self.send_response(200)
@@ -2326,10 +2326,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         if (parsed.path.startswith("/api/buzzer/") or parsed.path == "/api/alarm_mode") and gpio_req is None:
-            self._json({"ok": False, "error": "GPIO недоступний"}, status=503)
+            self._json({"ok": False, "error": "GPIO unavailable"}, status=503)
             return
         if parsed.path.startswith("/api/leds/") and spi is None:
-            self._json({"ok": False, "error": "SPI недоступний"}, status=503)
+            self._json({"ok": False, "error": "SPI unavailable"}, status=503)
             return
 
         try:
@@ -2340,20 +2340,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("Expected a JSON object")
         except (ValueError, UnicodeError):
-            self._json({"ok": False, "error": "Некоректний запит"}, status=400)
+            self._json({"ok": False, "error": "Invalid request"}, status=400)
             return
 
         if parsed.path == "/api/fan":
             enabled = payload.get("enabled")
             automatic = payload == {"mode": "auto"}
             if self.headers.get_content_type() != "application/json" or not (automatic or isinstance(enabled, bool)):
-                self._json({"ok": False, "error": "Некоректний стан кулера"}, status=400)
+                self._json({"ok": False, "error": "Invalid fan mode"}, status=400)
                 return
             mode = "auto" if automatic else "on" if enabled else "off"
             try:
                 host_request("POST", "/fan", {"mode": mode})
             except (OSError, ValueError, http.client.HTTPException):
-                self._json({"ok": False, "error": "Керування кулером недоступне"}, status=503)
+                self._json({"ok": False, "error": "Fan control unavailable"}, status=503)
             else:
                 self._json({"ok": True})
         elif parsed.path == "/api/buzzer/beep":
@@ -2371,7 +2371,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             global auto_alarm_enabled
             enabled = payload.get("enabled")
             if not isinstance(enabled, bool):
-                self._json({"ok": False, "error": "Некоректний стан сигналізації"}, status=400)
+                self._json({"ok": False, "error": "Invalid alarm state"}, status=400)
                 return
             auto_alarm_enabled = enabled
             self._json({"ok": True, "auto_alarm": auto_alarm_enabled})
@@ -2383,7 +2383,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if path == "/api/leds/brightness":
             value = payload.get("value")
             if type(value) is not int or not 0 <= value <= 100:
-                self._json({"ok": False, "error": "Яскравість має бути від 0 до 100"}, status=400)
+                self._json({"ok": False, "error": "Brightness must be between 0 and 100"}, status=400)
                 return
             set_led_brightness(value)
             self._json({"ok": True})
@@ -2396,12 +2396,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif path == "/api/leds/color":
             color = [payload.get(channel) for channel in ("r", "g", "b")]
             if any(type(value) is not int or not 0 <= value <= 255 for value in color):
-                self._json({"ok": False, "error": "Компоненти RGB мають бути цілими числами від 0 до 255"}, status=400)
+                self._json({"ok": False, "error": "RGB values must be integers between 0 and 255"}, status=400)
                 return
             set_led_solid_color(*color)
             self._json({"ok": True})
         else:
-            self._json({"ok": False, "error": "Невідома команда LED"}, status=404)
+            self._json({"ok": False, "error": "Unknown LED command"}, status=404)
 
     def _json(self, data, status=200):
         self.send_response(status)

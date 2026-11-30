@@ -61,7 +61,7 @@
     dest: /opt/pi5-dashboard/services.json
     mode: "0644"
   vars:
-    homepage_service_locale: uk
+    homepage_service_locale: en
 
 - name: Render dashboard bookmarks from the shared Homepage catalog
   ansible.builtin.copy:

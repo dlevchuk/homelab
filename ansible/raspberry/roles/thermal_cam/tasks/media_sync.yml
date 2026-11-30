@@ -1,0 +1,60 @@
+---
+- name: Install Git for private export downloads
+  ansible.builtin.apt:
+    name: git
+    state: present
+
+- name: Ensure the media sync SSH directory exists
+  ansible.builtin.file:
+    path: "/home/{{ thermal_user }}/.ssh"
+    state: directory
+    owner: "{{ thermal_user }}"
+    group: "{{ thermal_user }}"
+    mode: "0700"
+
+- name: Generate a repository deploy key on Pi Zero
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -t
+      - ed25519
+      - -N
+      - ""
+      - -C
+      - pi-zero-thermal-media
+      - -f
+      - "/home/{{ thermal_user }}/.ssh/id_thermal_media"
+    creates: "/home/{{ thermal_user }}/.ssh/id_thermal_media"
+  become_user: "{{ thermal_user }}"
+
+- name: Pin the GitHub ED25519 host key for media sync
+  ansible.builtin.copy:
+    dest: "/home/{{ thermal_user }}/.ssh/thermal_media_known_hosts"
+    owner: "{{ thermal_user }}"
+    group: "{{ thermal_user }}"
+    mode: "0600"
+    content: |
+      github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+- name: Install the media import script
+  ansible.builtin.copy:
+    src: media_sync.py
+    dest: "/home/{{ thermal_user }}/media_sync.py"
+    owner: "{{ thermal_user }}"
+    group: "{{ thermal_user }}"
+    mode: "0644"
+
+- name: Install the media import service and timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [thermal-media-sync.service, thermal-media-sync.timer]
+  register: thermal_media_units
+
+- name: Activate the weekly media import timer
+  ansible.builtin.systemd:
+    name: thermal-media-sync.timer
+    enabled: true
+    state: "{{ 'restarted' if thermal_media_units.changed else 'started' }}"
+    daemon_reload: true

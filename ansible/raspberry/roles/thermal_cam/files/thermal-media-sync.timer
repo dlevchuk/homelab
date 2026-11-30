@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for new Goodreads and IMDb exports weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 03:00:00 Europe/Kyiv
+Persistent=true
+
+[Install]
+WantedBy=timers.target

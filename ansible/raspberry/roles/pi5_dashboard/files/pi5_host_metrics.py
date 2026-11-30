@@ -71,7 +71,7 @@ def read_metrics():
     try:
         minutes = read_uptime_seconds() // 60
         hours, minutes = divmod(minutes, 60)
-        uptime_str = f"{hours}г {minutes}хв"
+        uptime_str = f"{hours}h {minutes}m"
     except (OSError, ValueError, IndexError):
         pass
 

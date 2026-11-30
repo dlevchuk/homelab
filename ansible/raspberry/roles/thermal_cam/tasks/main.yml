@@ -127,3 +127,7 @@
     name: thermal-sync.timer
     enabled: true
     state: started
+
+- name: Configure automatic media imports
+  ansible.builtin.import_tasks: media_sync.yml
+  tags: [thermal_media_sync]

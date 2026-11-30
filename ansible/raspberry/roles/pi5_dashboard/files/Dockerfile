@@ -9,5 +9,5 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DASHBOARD_PORT=8080 \
 USER 1000:1000
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD python3 -c "import json,urllib.request; s=json.load(urllib.request.urlopen('http://127.0.0.1:8080/api/status',timeout=8)); assert s['hardware']['tachometer'] != 'Host helper недоступний'"
+    CMD python3 -c "import json,urllib.request; s=json.load(urllib.request.urlopen('http://127.0.0.1:8080/api/status',timeout=8)); assert s['hardware']['tachometer'] != 'Host helper unavailable'"
 CMD ["python3", "/app/pi5_dashboard.py"]

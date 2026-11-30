@@ -1,0 +1,16 @@
+[Unit]
+Description=Import Goodreads and IMDb exports from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+EnvironmentFile=-/home/pi/.thermal-web.env
+Environment="GIT_SSH_COMMAND=/usr/bin/ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/pi/.ssh/thermal_media_known_hosts -i /home/pi/.ssh/id_thermal_media"
+ExecStart=/usr/bin/python3 /home/pi/media_sync.py
+TimeoutStartSec=300
+StateDirectory=thermal-media-sync
+StateDirectoryMode=0700
+PrivateTmp=true
+NoNewPrivileges=true
