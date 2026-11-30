@@ -52,10 +52,11 @@ directory and checks SSH host keys collected over Tailscale during setup.
 
 ### Docker image updates
 
-The Pi 4 group variables pin 11 application images to digests verified against
-its running containers. Watchtower was stopped on Pi 4 and its Ansible flag is
-disabled. Pi 5 still needs its digests verified and Watchtower switched off
-afterwards. See the [Pi 5 checklist](pi5-online-checklist.md).
+Pi 4 and Pi 5 application image digests were checked against the running
+containers. Watchtower is retired. Full Raspberry Pi deployments remove its
+old container if present and retain its volumes. Review image updates through
+Renovate pull requests.
+Mosquitto on Pi 5 is pinned to an ARM64-compatible image.
 
 [Renovate configuration](../.github/renovate.json) is on `main`. It tracks
 Docker images in Raspberry Pi Ansible YAML and Dockerfiles, with automerge
@@ -81,8 +82,8 @@ application env files with mode `0600`.
 
 ### Recover a deployment without GitHub Secrets
 
-The existing local recovery vault contains 13 variables recovered from Pi Zero
-and Pi 4. Pi 5 Wi-Fi profiles are pending. GitHub-only credentials, including
+The local recovery vault includes application variables recovered from Pi Zero
+and Pi 4, and managed Wi-Fi profiles for Pi 4 and Pi 5. GitHub-only credentials, including
 Tailscale OAuth for CI, require recovery from their original source. To create
 a replacement vault, use `ansible-vault create /path/to/raspberry.vault.yml`.
 The playbook accepts the following encrypted variables.
@@ -147,3 +148,14 @@ use three 10 MiB log files each. The first full deployment may recreate containe
 to apply these limits. See [policy, overrides and verification](logging.md).
 
 The `pi5_dashboard` role deploys the Docker hardware dashboard and its local host helper. The former dashboard systemd unit is retired; persistent history stays in `/home/pi/docker/pi5-dashboard`. See [Pi 5 hardware app](pi5-dashboard.md) for operation and recovery.
+
+## MeTube on Pi 4
+
+Open MeTube over Tailscale at `http://raspberrypi.tail72e9f.ts.net:8081`
+or from the Pi 4 Homepage. MeTube binds to the Pi 4 Tailscale IPv4 address
+and relies on tailnet access controls.
+
+Downloads and queue state persist in `/home/pi/docker/metube/downloads`.
+This directory is under the Docker backup root, so large downloads can
+increase archive size. To deploy MeTube and refresh its Homepage card, limit
+the Raspberry Pi playbook to `rpi-pi4` and use `--tags metube,homepage`.

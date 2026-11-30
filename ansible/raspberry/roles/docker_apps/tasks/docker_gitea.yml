@@ -24,8 +24,6 @@
     image: "{{ gitea_image }}"
     state: started
     restart_policy: unless-stopped
-    labels:
-      com.centurylinklabs.watchtower.enable: "false"
     volumes:
       - "{{ docker_dir }}/gitea/data:/var/lib/gitea"
       - "{{ docker_dir }}/gitea/config:/etc/gitea"

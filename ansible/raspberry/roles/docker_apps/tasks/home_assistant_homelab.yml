@@ -1,0 +1,81 @@
+---
+- name: Wait for Home Assistant to generate its configuration
+  ansible.builtin.wait_for:
+    path: "{{ docker_dir }}/homeassistant/config/configuration.yaml"
+    timeout: 60
+  when: not ansible_check_mode
+
+- name: Inspect the existing Home Assistant package configuration
+  ansible.builtin.slurp:
+    src: "{{ docker_dir }}/homeassistant/config/configuration.yaml"
+  register: docker_apps_ha_original
+  no_log: true
+
+- name: Check that the Home Assistant package can be installed safely
+  ansible.builtin.assert:
+    that:
+      - >-
+        '# BEGIN ANSIBLE MANAGED HOMELAB PACKAGE' in (docker_apps_ha_original.content | b64decode)
+        or not ((docker_apps_ha_original.content | b64decode) is search('(?m)^homeassistant[ ]*:'))
+    fail_msg: Add the homelab package to the existing homeassistant packages mapping first.
+
+- name: Install and validate Home Assistant homelab configuration
+  block:
+    - name: Install the package and dashboard
+      ansible.builtin.copy:
+        src: "home_assistant/{{ item }}"
+        dest: "{{ docker_dir }}/homeassistant/config/{{ item }}"
+        owner: "{{ docker_user }}"
+        group: "{{ docker_user }}"
+        mode: "0644"
+        backup: true
+      loop:
+        - homelab-package.yaml
+        - homelab-electricity-dashboard.yaml
+      register: docker_apps_ha_files
+
+    - name: Enable the homelab package
+      ansible.builtin.blockinfile:
+        path: "{{ docker_dir }}/homeassistant/config/configuration.yaml"
+        marker: "# {mark} ANSIBLE MANAGED HOMELAB PACKAGE"
+        block: |
+          homeassistant:
+            packages:
+              homelab: !include homelab-package.yaml
+      register: docker_apps_ha_include
+
+    - name: Validate the Home Assistant configuration
+      ansible.builtin.command:
+        argv: [docker, exec, homeassistant, python, -m, homeassistant, --script, check_config, --config, /config]
+      changed_when: false
+      when: docker_apps_ha_files.changed or docker_apps_ha_include.changed
+
+  rescue:
+    - name: Restore the earlier Home Assistant configuration
+      ansible.builtin.copy:
+        content: "{{ docker_apps_ha_original.content | b64decode }}"
+        dest: "{{ docker_dir }}/homeassistant/config/configuration.yaml"
+      no_log: true
+      when: docker_apps_ha_include.changed | default(false)
+
+    - name: Restore the earlier package and dashboard files
+      ansible.builtin.copy:
+        src: "{{ item.backup_file }}"
+        dest: "{{ item.dest }}"
+        remote_src: true
+        mode: preserve
+      loop: "{{ docker_apps_ha_files.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.backup_file is defined
+
+    - name: Report the Home Assistant configuration error
+      ansible.builtin.fail:
+        msg: Home Assistant configuration failed validation. The running instance was not restarted.
+
+- name: Restart Home Assistant after successful validation
+  ansible.builtin.command: docker restart homeassistant
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - docker_apps_ha_files.changed or docker_apps_ha_include.changed

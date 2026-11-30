@@ -723,11 +723,6 @@ input:checked + .slider:before { transform: translateX(18px); }
 .pin-circle.connection-selected{box-shadow:0 0 0 3px #65d9b4;opacity:1}
 @media(max-width:1199px){.circuit-wrap{grid-template-columns:1fr}.bb-modules{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.bb-modules{grid-template-columns:1fr}.header-stats{flex-wrap:wrap}.pin-label{font-size:10px}}
-.motion-history{margin-top:16px;border-top:1px solid #303640;padding-top:12px}
-.motion-history summary{cursor:pointer;font-size:13px;font-weight:600}.motion-history summary span{color:var(--text-dim);font-weight:400;font-size:11px;margin-left:6px}
-#pir-history{max-height:170px;overflow:auto;list-style:none;padding:0;margin:10px 0 0;font-size:12px;font-variant-numeric:tabular-nums}
-#pir-history li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #252b33;color:var(--text-dim)}
-#pir-history li span{color:var(--text)}
 .led-overview{display:flex;align-items:center;gap:14px;margin:16px 0}.led-overview p{font-size:12px;color:var(--text-dim);margin:6px 0}
 .led-preview{width:42px;height:42px;border-radius:12px;background:#15191f;border:1px solid #414957;flex-shrink:0}
 .led-preview.rainbow{background:conic-gradient(#d96868,#d7bb6b,#72b68b,#6e9bd1,#b480c2,#d96868)}
@@ -736,10 +731,6 @@ input:checked + .slider:before { transform: translateX(18px); }
 .led-presets button:hover{background:#303844}.led-presets button[aria-pressed="true"]{background:var(--sensor-green-bg);border-color:var(--sensor-green-border);color:var(--sensor-green)}
 .fan-power{display:flex;justify-content:space-between;gap:10px;padding:12px;border:1px solid #354238;border-radius:8px;background:#1b2822;font-size:13px}
 .power-note{font-size:11px;color:var(--text-dim);margin:8px 0 0}
-.history-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:12px}
-.history-tools select{background:#242a33;color:#e0e5ed;border:1px solid #414957;border-radius:6px;padding:6px}
-#motion-chart{display:flex;align-items:flex-end;gap:3px;height:65px;margin:10px 0;border-bottom:1px solid #414957}
-.chart-bar{flex:1;background:#303943;border-radius:3px 3px 0 0}.chart-bar.active{background:#79aa99}
 .data-stale .stat-val,.data-stale .pir-banner,.data-stale .pinout-board,.data-stale .led-overview,.data-stale .fan-power{opacity:.4}
 .data-stale #connection-status{background:#322b23;border-color:#69533e;color:#ddbc88}
 .module-select{width:100%;text-align:left;background:none;border:0;margin:0;padding:3px 0;box-shadow:none;color:var(--text);font-size:12px}

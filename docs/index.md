@@ -6,7 +6,7 @@
 
 - [Deployment and CI](deployment.md) — workflows, secrets, manual deployment and local checks.
 - [Deployment credential recovery](deployment.md#recover-a-deployment-without-github-secrets) — Ansible Vault and macOS Keychain.
-- [Docker image updates](deployment.md#docker-image-updates) — digest pins, Watchtower and Renovate review.
+- [Docker image updates](deployment.md#docker-image-updates) — digest pins and Renovate review.
 - [Wi-Fi](wifi.md) — networks and fallback hotspot.
 - [Backup and restore](backup-restore.md) — Docker data and SD-card recovery.
 - [Log retention](logging.md) — journald, rsyslog and Docker policies.

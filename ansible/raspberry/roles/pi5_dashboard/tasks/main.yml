@@ -4,6 +4,7 @@
     name:
       - python3-libgpiod
       - python3-spidev
+      - python3-paho-mqtt
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -62,6 +63,11 @@
     mode: "0644"
     directory_mode: "0755"
 
+- name: Remove the retired dashboard icon
+  ansible.builtin.file:
+    path: /opt/pi5-dashboard/service-icons/watchtower.png
+    state: absent
+
 - name: Copy dashboard icons
   ansible.builtin.copy:
     src: service-icons/
@@ -97,6 +103,27 @@
     dest: /etc/systemd/system/pi5-dashboard-host.service
     mode: "0644"
   notify: Restart pi5-dashboard-host
+
+- name: Copy the WS2813 MQTT bridge
+  ansible.builtin.copy:
+    src: pi5_led_mqtt.py
+    dest: /opt/pi5-dashboard-host/pi5_led_mqtt.py
+    mode: "0644"
+  notify: Restart pi5-led-mqtt
+
+- name: Deploy the WS2813 MQTT bridge service
+  ansible.builtin.template:
+    src: pi5-led-mqtt.service.j2
+    dest: /etc/systemd/system/pi5-led-mqtt.service
+    mode: "0644"
+  notify: Restart pi5-led-mqtt
+
+- name: Enable the WS2813 MQTT bridge
+  ansible.builtin.systemd:
+    name: pi5-led-mqtt
+    daemon_reload: true
+    enabled: true
+    state: started
 
 - name: Start host helper
   ansible.builtin.systemd:
@@ -171,30 +198,6 @@
     enabled: false
   when: "'pi5-dashboard.service' in ansible_facts.services"
 
-- name: Check original PIR database
-  ansible.builtin.stat:
-    path: "/home/{{ ansible_user | default('pi') }}/.local/state/pi5-dashboard/motion.sqlite3"
-  register: dashboard_legacy_db
-
-- name: Preserve existing history during first migration
-  ansible.builtin.copy:
-    remote_src: true
-    src: "/home/{{ ansible_user | default('pi') }}/.local/state/pi5-dashboard/motion.sqlite3"
-    dest: "/home/{{ ansible_user | default('pi') }}/docker/pi5-dashboard/motion.sqlite3"
-    force: false
-    owner: "{{ ansible_user | default('pi') }}"
-    group: "{{ ansible_user | default('pi') }}"
-    mode: "0600"
-  when: dashboard_legacy_db.stat.exists
-
-- name: Set ownership of the persistent data directory
-  ansible.builtin.file:
-    path: "/home/{{ ansible_user | default('pi') }}/docker/pi5-dashboard"
-    owner: "{{ ansible_user | default('pi') }}"
-    group: "{{ ansible_user | default('pi') }}"
-    state: directory
-    mode: "0700"
-
 - name: Run hardware dashboard container
   community.docker.docker_container:
     name: pi5-dashboard
@@ -213,7 +216,6 @@
     tmpfs:
       - "/tmp:rw,noexec,nosuid,size=16m"
     volumes:
-      - "/home/{{ ansible_user | default('pi') }}/docker/pi5-dashboard:/data:rw"
       - /run/pi5-dashboard-host:/run/pi5-dashboard-host:ro
     env:
       TZ: Europe/Kyiv
@@ -250,26 +252,13 @@
   notify: Reload dashboard units
   when: not ansible_check_mode
 
-- name: Remove migrated original history only after verifying every retained record
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/python3
-      - -c
-      - |
-        from contextlib import closing
-        from pathlib import Path
-        import sqlite3
-        source = Path('/home/{{ ansible_user | default("pi") }}/.local/state/pi5-dashboard/motion.sqlite3')
-        target = Path('/home/{{ ansible_user | default("pi") }}/docker/pi5-dashboard/motion.sqlite3')
-        if source.exists():
-            with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True)) as old:
-                records = set(old.execute('SELECT id, ts FROM motion'))
-            with closing(sqlite3.connect(target.as_uri() + '?mode=ro', uri=True)) as current:
-                assert records <= set(current.execute('SELECT id, ts FROM motion')), 'Unmigrated history: preserving source'
-            source.unlink()
-            if not any(source.parent.iterdir()):
-                source.parent.rmdir()
-            print('removed migrated source')
-  register: dashboard_history_cleanup
-  changed_when: "'removed migrated source' in dashboard_history_cleanup.stdout"
+- name: Delete retired PIR history databases after the new dashboard is ready
+  ansible.builtin.file:
+    path: "{{ item.0 }}/motion.sqlite3{{ item.1 }}"
+    state: absent
+  loop: "{{ dashboard_pir_history_dirs | product(['', '-wal', '-shm', '-journal']) | list }}"
+  vars:
+    dashboard_pir_history_dirs:
+      - "/home/{{ ansible_user | default('pi') }}/docker/pi5-dashboard"
+      - "/home/{{ ansible_user | default('pi') }}/.local/state/pi5-dashboard"
   when: not ansible_check_mode

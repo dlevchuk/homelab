@@ -11,7 +11,7 @@
 - name: Setup Home Assistant
   community.docker.docker_container:
     name: homeassistant
-    image: ghcr.io/home-assistant/home-assistant:stable
+    image: "{{ home_assistant_image }}"
     network_mode: host
     privileged: true
     volumes:
@@ -20,7 +20,4 @@
       - /run/dbus:/run/dbus:ro
     env:
       TZ: "{{ timezone }}"
-    labels:
-      # HA breaks on major updates: upgrade manually, not via Watchtower
-      com.centurylinklabs.watchtower.enable: "false"
     restart_policy: unless-stopped

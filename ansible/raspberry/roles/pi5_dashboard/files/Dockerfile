@@ -6,7 +6,7 @@ COPY pi5_dashboard.py services.json bookmarks.json favicon-pi5-v2.png favicon-pi
 COPY service-icons ./service-icons
 COPY static ./static
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DASHBOARD_PORT=8080 \
-    PIR_HISTORY_DB=/data/motion.sqlite3 DASHBOARD_HOST_SOCKET=/run/pi5-dashboard-host/api.sock
+    DASHBOARD_HOST_SOCKET=/run/pi5-dashboard-host/api.sock
 USER 1000:1000
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \

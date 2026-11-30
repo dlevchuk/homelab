@@ -1,0 +1,144 @@
+views:
+  - title: Pi 5
+    path: overview
+    icon: mdi:raspberry-pi
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Host and cooling
+            icon: mdi:raspberry-pi
+          - type: tile
+            entity: sensor.pi_5_cpu_temperature
+            name: CPU temperature
+            icon: mdi:thermometer
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.pi_5_uptime
+            name: Uptime
+            icon: mdi:clock-outline
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.pi_5_fan_pwm
+            name: Fan output
+            icon: mdi:fan
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.pi_5_throttling_flags
+            name: Throttling flags
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: button
+            name: Open Pi 5 Dashboard
+            icon: mdi:open-in-new
+            show_icon: true
+            icon_height: 20px
+            tap_action:
+              action: url
+              url_path: http://pi5.tail72e9f.ts.net:8080/sensors
+            grid_options:
+              columns: 12
+              rows: 2
+      - type: grid
+        cards:
+          - type: heading
+            heading: Motion and controls
+            icon: mdi:motion-sensor
+          - type: tile
+            entity: binary_sensor.pi_5_motion
+            name: Motion
+            color: amber
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.pi_5_motion_events
+            name: Motion events
+            icon: mdi:counter
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: light.pi_5_ws2813_ws2813_2
+            name: WS2813-2
+            icon: mdi:led-strip-variant
+            features:
+              - type: light-brightness
+            grid_options:
+              columns: 12
+              rows: 2
+          - type: tile
+            entity: button.pi_5_buzzer_beep
+            name: Beep
+            icon: mdi:volume-high
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.pi_5_buzzer_beep
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: automation.pi_5_motion_alert
+            name: Motion alert
+            icon: mdi:bell-ring-outline
+            grid_options:
+              columns: 6
+              rows: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: Planned outages · Pi Zero
+            icon: mdi:transmission-tower-off
+          - type: tile
+            entity: sensor.pi_zero_outage_schedule
+            name: Schedule status
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: tile
+            entity: sensor.pi_zero_next_scheduled_outage
+            name: Next outage
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: tile
+            entity: sensor.pi_zero_minutes_until_scheduled_outage
+            name: Starts in
+            icon: mdi:timer-outline
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: automation.scheduled_power_outage_reminder
+            name: Phone reminder
+            icon: mdi:bell-outline
+            grid_options:
+              columns: 6
+              rows: 1
+      - type: grid
+        cards:
+          - type: heading
+            heading: Last 12 hours
+            icon: mdi:chart-line
+          - type: history-graph
+            hours_to_show: 12
+            entities:
+              - entity: sensor.pi_5_cpu_temperature
+                name: CPU temperature
+              - entity: binary_sensor.pi_5_motion
+                name: Motion
+            grid_options:
+              columns: 12
+              rows: auto

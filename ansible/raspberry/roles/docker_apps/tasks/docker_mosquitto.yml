@@ -1,0 +1,34 @@
+---
+- name: Create the MQTT data directory
+  ansible.builtin.file:
+    path: "{{ docker_dir }}/mosquitto/data"
+    state: directory
+    owner: "1883"
+    group: "1883"
+    mode: "0750"
+
+- name: Configure the local MQTT listener
+  ansible.builtin.copy:
+    dest: "{{ docker_dir }}/mosquitto/mosquitto.conf"
+    mode: "0644"
+    content: |
+      listener 1883 127.0.0.1
+      allow_anonymous true
+      persistence true
+      persistence_location /mosquitto/data/
+      log_dest stdout
+  register: docker_apps_mosquitto_config
+
+- name: Start Mosquitto on the Pi 5 loopback interface
+  community.docker.docker_container:
+    name: mosquitto
+    image: "{{ mosquitto_image }}"
+    network_mode: host
+    user: "1883:1883"
+    volumes:
+      - "{{ docker_dir }}/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"
+      - "{{ docker_dir }}/mosquitto/data:/mosquitto/data"
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    restart_policy: unless-stopped
+    restart: "{{ docker_apps_mosquitto_config.changed }}"

@@ -20,11 +20,6 @@ docker_app_catalog:
         enabled: "{{ enable_dozzle | bool }}"
       - name: dozzle-agent
         enabled: "{{ enable_dozzle_agent | bool }}"
-  watchtower:
-    file: docker_watchtower.yml
-    containers:
-      - name: watchtower
-        enabled: "{{ enable_watchtower | bool }}"
   uptime_kuma:
     file: docker_uptime_kuma.yml
     containers:
@@ -131,6 +126,13 @@ docker_app_catalog:
     containers:
       - name: homeassistant
         enabled: "{{ enable_home_assistant | bool }}"
+  mosquitto:
+    tag: mosquitto
+    managed: "{{ 'raspberry_pi5' in group_names }}"
+    file: docker_mosquitto.yml
+    containers:
+      - name: mosquitto
+        enabled: "{{ enable_mosquitto | bool }}"
   hermes:
     tag: hermes
     file: docker_hermes.yml
@@ -157,3 +159,10 @@ docker_app_catalog:
     containers:
       - name: gitea
         enabled: "{{ enable_gitea | bool }}"
+  metube:
+    tag: metube
+    managed: "{{ 'raspberry_pi4' in group_names }}"
+    file: docker_metube.yml
+    containers:
+      - name: metube
+        enabled: "{{ enable_metube | default(false) | bool }}"

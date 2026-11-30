@@ -50,6 +50,26 @@
     - docker_application.value.options is defined
     - docker_application.value.containers[0].enabled | bool
 
+- name: Manage the Pi 5 MQTT broker
+  ansible.builtin.include_tasks:
+    file: "{{ docker_app_catalog.mosquitto.file }}"
+    apply:
+      tags: [mosquitto]
+  when:
+    - docker_app_catalog.mosquitto.managed | bool
+    - docker_app_catalog.mosquitto.containers[0].enabled | bool
+  tags: [mosquitto]
+
+- name: Manage Home Assistant homelab configuration
+  ansible.builtin.include_tasks:
+    file: home_assistant_homelab.yml
+    apply:
+      tags: [ha_homelab]
+  when:
+    - "'raspberry_pi5' in group_names"
+    - enable_home_assistant | bool
+  tags: [ha_homelab]
+
 - name: Manage Hermes Agent
   ansible.builtin.include_tasks:
     file: "{{ docker_app_catalog.hermes.file }}"
@@ -86,3 +106,11 @@
     - docker_app_catalog.gitea.managed | bool
     - docker_app_catalog.gitea.containers[0].enabled | bool
   tags: [gitea]
+
+- name: Manage MeTube
+  ansible.builtin.include_tasks:
+    file: "{{ docker_app_catalog.metube.file }}"
+    apply:
+      tags: [metube]
+  when: docker_app_catalog.metube.containers[0].enabled | bool
+  tags: [metube]

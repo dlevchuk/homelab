@@ -5,8 +5,8 @@
 The `docker_apps` role installs the official ARM64-compatible
 `nousresearch/hermes-agent:stable` image on pi5 only. State, credentials and
 sessions persist in `/home/pi/docker/hermes` and are included in Docker backups.
-Watchtower updates are disabled for this container. The Docker socket is not
-mounted. Web ports 9119 (settings dashboard) and 9120 (chat) bind to host
+Image updates follow the [Docker image update workflow](deployment.md#docker-image-updates).
+Web ports 9119 (settings dashboard) and 9120 (chat) bind to host
 loopback. Tailscale Serve exposes them over HTTPS only within the tailnet:
 443 for the dashboard and 8443 for chat. This requires Tailscale Serve/HTTPS
 to be enabled for the tailnet. `hermes_trusted_proxy` must match the Docker

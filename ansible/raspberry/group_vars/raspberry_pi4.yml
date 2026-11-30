@@ -28,7 +28,6 @@ enable_wishlist_price_sync: true
 enable_gitea: true
 
 # Use the digests verified against the running Pi 4 containers.
-enable_watchtower: false
 homepage_image: ghcr.io/gethomepage/homepage:latest@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
 uptime_kuma_image: louislam/uptime-kuma:latest@sha256:70233f4acb5163fd2a59a49909cf01e44415cecff13dba69e3a86647a2919f83
 dozzle_image: amir20/dozzle:latest@sha256:74600d62dd73a72a5d36fbd0c98af649203df921d74310b7ed383ef63392358e
@@ -40,3 +39,6 @@ speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest@sha256:132d35a3554
 glances_image: nicolargo/glances:latest-full@sha256:ed5ea7545b91f06debb7c497859fcdfa4ef2da51ba3d1bc5625cf9f74724b912
 changedetection_image: ghcr.io/dgtlmoon/changedetection.io:latest@sha256:b6aae2572a0bf1a671b1b202365ddcfe16a31fa8a60be89df606705731b55f8b
 gitea_image: docker.gitea.com/gitea:1.27.3-rootless@sha256:1c17ecaead42eb3b5391553d8708103a4beb0e86edf5b9ebc1eb269c318845f2
+
+enable_metube: true
+metube_image: ghcr.io/alexta69/metube:2026.11.24@sha256:c423654da5b9d29b02a8092713607b906d63d17fd7e0a2f52228218a0d3e2a7b
