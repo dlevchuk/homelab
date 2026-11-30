@@ -2,12 +2,16 @@
 
 [← Repository overview](../README.md)
 
-Goal: if an SD card dies, a new one is brought back to the same state by Ansible. Implemented in the `docker_apps` role (`ansible/raspberry/roles/docker_apps`) for the Pis that run it (pi4, pi5; the Pi Zero thermal cam is not covered, its data goes to Supabase).
+The `docker_apps` role backs up application data on Pi 4 and Pi 5 for restoration
+onto replacement storage. Pi Zero has a separate telemetry database and
+optional Supabase sync. Use [Ansible Vault](deployment.md#recover-a-deployment-without-github-secrets)
+to recover deployment credentials separately from Docker data.
 
 ## How the backup works
 
 - `/usr/local/bin/docker-backup.sh` (template `docker-backup.sh.j2`) is deployed by Ansible, state lives in `/var/lib/docker-backup` (`last_ok`, `stopped`).
 - Cron checks **daily at 03:30** and **once after every boot** (`--if-due`). A backup runs only if the last successful one is at least `docker_backup_due_days` (6) days old, so backups normally run every 6 days. A run missed because the Pi was off, or interrupted by a power loss, is retried the next day.
+- Scheduled backups wait for a successful NTP check before evaluating backup age and recording timestamps.
 - The script stops all running containers (consistent SQLite files), makes `docker_apps_YYYYmmdd_HHMMSS.tar.gz` of `/home/pi/docker` in `/var/tmp`, starts the containers again, validates and `sync`s the archive, then moves it into the Syncthing folder (atomic only if both directories are on the same filesystem):
   `/home/pi/docker/syncthing/sync/backup_docker/<hostname>/`
 - The newest `docker_backup_keep` (3) archives are kept, older ones are removed only after the new one is in place.
@@ -34,7 +38,7 @@ Main variables (`ansible/raspberry/roles/docker_apps/defaults/main.yml`): `enabl
    ssh pi@<host> 'mkdir -p /var/tmp/docker-restore'
    scp docker_apps_<timestamp>.tar.gz pi@<host>:/var/tmp/docker-restore/
    ```
-3. Run Actions → `Run Ansible Playbook` → `limit` for that Pi (or push a change under `ansible/raspberry/**`).
+3. Deploy the target Pi through Actions, or use the local playbook with [Vault recovery](deployment.md#recover-a-deployment-without-github-secrets).
 4. The `docker_restore.yml` tasks run **before any container is created**. If `/home/pi/docker` does not exist, the newest `docker_apps_*.tar.gz` from `docker_restore_dir` (`/var/tmp/docker-restore`) is extracted with owners and permissions preserved, then the normal deployment starts the containers on the restored data. If no archive is found, Ansible only prints a warning and deploys an empty stack.
 5. Restore over an existing installation: `-e docker_restore_force=true` (running containers are stopped first).
 

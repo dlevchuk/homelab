@@ -21,7 +21,7 @@ FIXTURES = {
     "wifi_interface": "wlan0",
     "wifi_ap_conn_name": "example-hotspot",
     "wifi_ap_ssid": "Example AP",
-    "wifi_ap_password": "test password",
+    "wifi_ap_password": "test password",  # pragma: allowlist secret
     "wifi_ap_ip": "10.42.0.1/24",
     "wishlist_sync_dir": "/home/pi/wishlist",
     "wishlist_branch": "main",

@@ -4,8 +4,8 @@
 
 ## Workflows
 
-CI runs once per pull-request update, with conditional Python tests, Windows Ansible lint,
-and GitHub Actions security checks. New commits cancel outdated CI runs. The weekly CI
+CI runs once per pull-request update, with conditional Python tests, Raspberry Pi
+and Windows lint, and GitHub Actions security checks. New commits cancel outdated CI runs. The weekly CI
 schedule runs only the security audit; a manual CI run executes all checks. File formatting
 and secret detection remain in pre-commit.ci rather than being duplicated in Actions.
 The stable `CI checks` job can be used as a required check, including for documentation-only PRs.
@@ -52,10 +52,17 @@ directory and checks SSH host keys collected over Tailscale during setup.
 
 ### Docker image updates
 
-Renovate is configured to propose image and digest changes in Raspberry Pi
-Ansible YAML and Dockerfiles. Review ARM architecture support and release notes
-before merging. The configuration needs an active Renovate installation.
-Switch off Watchtower after the managed images are pinned and verified on the Pi.
+The Pi 4 group variables pin 11 application images to digests verified against
+its running containers. Watchtower was stopped on Pi 4 and its Ansible flag is
+disabled. Pi 5 still needs its digests verified and Watchtower switched off
+afterwards. See the [Pi 5 checklist](pi5-online-checklist.md).
+
+[Renovate configuration](../.github/renovate.json) is on `main`. It tracks
+Docker images in Raspberry Pi Ansible YAML and Dockerfiles, with automerge
+disabled. In the [Renovate GitHub App](https://github.com/apps/renovate),
+select only `dlevchuk/homelab` and verify that the first Renovate pull request
+matches the intended images. Review ARM architecture support and release notes
+before merging. Dependabot continues to handle GitHub Actions dependencies.
 
 Manual run of a single Pi from GitHub: Actions → `Run Ansible Playbook` → Run workflow → `limit` (`rpi-pi4`, `rpi-zero`, `rpi-pi5`). Tick `check` for a dry-run (`--check --diff`, nothing is changed on the hosts). Shell/command tasks are skipped in check mode, so treat the result as a preview, not a guarantee.
 
@@ -68,14 +75,17 @@ Deployment is configured via `tailscale/github-action`, giving CI access to the 
 
 - **OAuth Credentials**: `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET` (tag `tag:ci`)
 
-Secrets for the Pis (Telegram, Supabase, proxy keys) are passed to Ansible as environment variables from GitHub Secrets and written to `600` env files on the hosts, never stored in git.
+GitHub Actions supplies application secrets through the environment. A local
+deployment can load encrypted Ansible Vault variables instead. The roles write
+application env files with mode `0600`.
 
 ### Recover a deployment without GitHub Secrets
 
-Create an Ansible Vault file from the original secret sources using
-`ansible-vault create /path/to/raspberry.vault.yml`. Use the Ansible variable
-names below. The encrypted file can be supplied directly to the existing
-playbook.
+The existing local recovery vault contains 13 variables recovered from Pi Zero
+and Pi 4. Pi 5 Wi-Fi profiles are pending. GitHub-only credentials, including
+Tailscale OAuth for CI, require recovery from their original source. To create
+a replacement vault, use `ansible-vault create /path/to/raspberry.vault.yml`.
+The playbook accepts the following encrypted variables.
 
 | Credential | Ansible variables |
 | --- | --- |
@@ -111,6 +121,7 @@ If Keychain is unavailable, the same password can be entered at the Vault prompt
 - **SSH & Fleet**: `SSH_PRIVATE_KEY`, `REMOTE_USER`, `REMOTE_HOST`, `REMOTE_PORT`, `THERMAL_REMOTE_HOST`, `THERMAL_REMOTE_PORT`, `PI5_REMOTE_HOST`, `PI5_REMOTE_PORT`
 - **Wi-Fi Configuration**: `WIFI_CONFIG` (JSON with client networks and the hotspot password, format in [Wi-Fi Configuration](wifi.md))
 - **Notifications & Cloud**: `TELEGRAM_TOKEN`, `TELEGRAM_TO`, `SUPABASE_URL`, `SUPABASE_KEY`, `SCRAPER_API_KEY`, `ZENROWS_API_KEY`
+- **Wishlist monitoring**: `CHANGEDETECTION_API_KEY` for Changedetection integration.
 
 ## Disabling Docker applications
 
@@ -120,6 +131,10 @@ Setting a Docker application’s `enable_*` flag to `false` removes its role-man
 
 ```bash
 python3 -m unittest discover -s tests -v
+ansible-playbook -i ansible/raspberry/hosts ansible/raspberry/site.yml --syntax-check
+ansible-lint --profile basic --skip-list 'var-naming[no-role-prefix]' ansible/raspberry/site.yml
+python3 scripts/ci/raspberry-shellcheck.py
+yamllint -d '{extends: relaxed, rules: {line-length: disable, document-start: disable, truthy: disable}}' ansible/raspberry .github/workflows
 pre-commit run --all-files
 ```
 

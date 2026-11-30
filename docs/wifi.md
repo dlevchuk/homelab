@@ -10,9 +10,13 @@ The role does not migrate a Pi from dhcpcd / wpa_supplicant to NetworkManager. T
 
 Pi 5 with Raspberry Pi OS Trixie already uses NetworkManager. Existing netplan-generated NetworkManager connections (such as `netplan-wlan0-<ssid>`) are preserved; the role adds its `wifi-<ssid>` profiles without restarting NetworkManager or applying netplan. The global `wpa_supplicant` service can remain active because NetworkManager uses it for Wi-Fi authentication.
 
-## `WIFI_CONFIG` secret
+## Wi-Fi credentials
 
-Networks and the hotspot password are not stored in git. They come from the GitHub Secret `WIFI_CONFIG`, a single JSON object that CI exports as an environment variable:
+GitHub Actions uses the `WIFI_CONFIG` secret. A local deployment can supply an
+encrypted `vault_wifi_config_by_host` mapping keyed by inventory host, such as
+`rpi-pi4`. A host-specific entry takes precedence over the environment.
+See [Vault recovery](deployment.md#recover-a-deployment-without-github-secrets).
+The JSON object exported as `WIFI_CONFIG` has this shape:
 
 ```json
 {
@@ -42,4 +46,6 @@ Rules and behaviour:
 - The hotspot SSID is `<inventory_hostname>-ap` (for example `rpi-pi4-ap`), its address is `10.42.0.1/24`, and a connected client reaches the Pi with `ssh pi@10.42.0.1`.
 - If no Wi-Fi secrets are set, the role skips client and hotspot profile creation, but still installs dependencies and deploys the fallback timer and script. Existing profiles are preserved.
 
-To change networks: update the secret, then run Actions → `Run Ansible Playbook` with `limit` for that Pi (first with `check`, if you want to see the diff).
+To change networks, update the Vault entry and run the local playbook for the
+host, or update `WIFI_CONFIG` and run Actions → **Run Ansible Playbook** with
+that Pi as the limit.

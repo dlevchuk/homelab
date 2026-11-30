@@ -60,6 +60,9 @@ LED modes change only after successful SPI transfer. Transfer failure returns HT
 
 ## Deploy and recovery
 
+See the [Pi 5 post-start checklist](pi5-online-checklist.md) for pending
+deployment checks, MQTT for Home Assistant, digest pins and Wi-Fi backup.
+
 Reapply the `pi5_dashboard` Ansible role on `rpi-pi5`. It installs the helper, builds the image, discovers device/group IDs and starts the container. On a host that still has the old service, the role stops it before acquiring hardware in Docker, migrates its database only if the destination does not exist, and removes the retired files after the API is ready. The old database is removed only after record verification. On Pi reboot, helper and Docker start automatically; brief startup ordering differences recover on subsequent API polls.
 
 The native fallback and its sudo permissions are retired. Recover the application by rebuilding a known-good repository revision with Ansible, keeping `/home/pi/docker/pi5-dashboard` intact. Restarting/recreating the container must not delete that directory. Keep the host helper and `/usr/local/sbin/pi5-fan-control`: the container requires them for telemetry and fan commands.

@@ -11,8 +11,9 @@ monitoring and configuration for Windows, Linux and WSL hosts.
 
 [All documentation](docs/index.md)
 
-- [Deploy or update a host](docs/deployment.md) — GitHub Secrets, manual runs, CI and local checks.
-- [Configure Wi-Fi](docs/wifi.md) — client networks and the fallback hotspot through `WIFI_CONFIG`.
+- [Deploy or update a host](docs/deployment.md) — CI, digest pins, Renovate and local deployment.
+- [Recover deployment credentials](docs/deployment.md#recover-a-deployment-without-github-secrets) — Ansible Vault and the macOS Keychain helper.
+- [Configure Wi-Fi](docs/wifi.md) — client networks and fallback hotspot through GitHub Secrets or Vault.
 - [Back up or restore a Pi](docs/backup-restore.md) — Docker data, recovery after power loss and SD-card replacement.
 
 Only `ansible/raspberry/**` is deployed automatically after changes reach `main`.
@@ -25,6 +26,7 @@ Other hosts are managed manually; see the [deployment guide](docs/deployment.md#
 | Area | Documentation |
 | --- | --- |
 | Pi 5 dashboard | [Services, bookmarks, sensors and GPIO controls](docs/pi5-dashboard.md) |
+| Pi 5 pending work | [Post-start checklist for MQTT, image pins, Wi-Fi backup and dashboard deployment](docs/pi5-online-checklist.md) |
 | Pi 5 assistant | [Hermes: setup and personal Telegram integration](docs/hermes.md) |
 | Wishlist monitoring | [Changedetection.io and price synchronization](docs/wishlist.md) |
 | Telemetry | [Outage dashboard, BME280 history and cloud sync](docs/thermal-camera.md) |
@@ -59,6 +61,8 @@ docs/              All infrastructure, service and archived guides
 
 - **CI:** one run per PR update, with checks selected by changed files. New commits
   cancel outdated runs; the weekly schedule runs the security audit only.
+- **Image updates:** Renovate proposes digest changes for Raspberry Pi Docker
+  images once its GitHub App has access. Pi 4 already uses digest pins in Ansible.
 - **Deployment:** Raspberry Pi changes on `main`, or manual execution; running
   deployments are allowed to finish.
 - **Power alerts:** daily text summaries from public Chernihivoblenergo JSON, with manual execution available through GitHub Actions.

@@ -7,6 +7,8 @@ The `thermal_cam` Ansible role deploys the Pi Zero dashboard for outage schedule
 The dashboard serves HTML, CSS and JavaScript from `thermal-static/`.
 Settings updates, reboot, and shutdown require POST with an
 `application/json` object. Power requests use `{}`.
+The role installs the BME, SQLite, outage and media Python modules alongside the
+entry point. Pi Zero's former buzzer endpoint has been removed.
 
 On Pi Zero, click **Settings** to open a dialog over the current tab to edit the location coordinates, outage address or URL, service start date and optional birth date. **Infographics** uses the available page width and stacks its cards on narrow screens. On wide screens **Military** and **Birthday** sit side by side as equal-height cards. The **Military** card groups the counters from 19 February 2014, 24 February 2022 and the configured service start date. The separate **Birthday** section shows age, elapsed days and days until the next birthday using the configured birth date and Kyiv calendar dates. For 29 February birthdays, the countdown uses 28 February in non-leap years. The **Travel** panel shows visited countries and territories, coverage of seven regions, and expandable regional lists. The denominators are the 249 entries available in the picker. Grouping follows [UN M49](https://unstats.un.org/unsd/methodology/m49/overview/), with the Americas split into North and South America and the existing Taiwan code grouped in Asia. The panel’s **Edit List** button opens the same dialog at the country search. In **Settings**, search by Ukrainian or English name, add or remove countries, then save. The monthly calendar is on the **Power Outages & Services** tab below **Hours Without Power**. In **Host System**, expand **Pi Zero Boot History** to see the current boot and the latest retained journal entries. Previous durations cover the logged intervals.
 
@@ -43,8 +45,15 @@ The reading chart uses Goodreads **Date Read** from the read shelf. The film cha
 | :--- | :--- | :--- |
 | `/` | `GET` | HTML dashboard interface |
 | `/health` | `GET` | BME280, host and GPIO status |
+| `/settings` | `GET` | Current dashboard settings |
+| `/settings/update` | `POST` | Save settings from a JSON object |
+| `/outage` | `GET` | Current outage schedule and availability |
 | `/api/db/bme280?hours=N` | `GET` | Stored BME280 readings and aggregates (24 hours by default) |
 | `/api/db/outage?days=N` | `GET` | Daily outage statistics from SQLite for last N days (default 30) |
+| `/api/db/outage_calendar`, `/api/db/outage_monthly` | `GET` | Calendar and monthly outage totals |
+| `/api/media` | `GET` | Imported book and film summaries |
+| `/api/media/books`, `/api/media/films` | `POST` | Import a CSV or ZIP with `Content-Type: application/octet-stream` |
+| `/sys/reboot`, `/sys/shutdown` | `POST` | Restart or power off Pi Zero |
 
 ---
 
@@ -85,6 +94,10 @@ Or with custom settings:
 ```bash
 THERMAL_PORT=8080 python3 thermal_web.py
 ```
+
+Run from the role's `files/` directory in a checkout, or use the installed
+`/home/pi/thermal_web.py` on Pi Zero. Ansible deploys the Python modules, page
+assets, and shared pinout files together.
 
 ---
 
@@ -222,7 +235,9 @@ CREATE TABLE IF NOT EXISTS sync_state (name TEXT PRIMARY KEY, value INTEGER NOT 
 
 ### Secrets handling
 
-Keys are **not** stored in git or created by hand. The `thermal_cam` role writes two env files (`chmod 600`, owner `pi`, `no_log`) from GitHub Secrets on every Ansible run:
+The `thermal_cam` role writes env files with mode `0600`, owner `pi`, and
+`no_log`. CI supplies values from GitHub Secrets. Local runs can supply the
+same settings through [Ansible Vault](deployment.md#recover-a-deployment-without-github-secrets):
 
 | File | Content | Used by |
 | :--- | :--- | :--- |
@@ -272,7 +287,8 @@ Locally:
 ansible-playbook ansible/raspberry/site.yml -i ansible/raspberry/hosts --limit rpi-zero --tags thermal_cam
 ```
 
-with `SUPABASE_URL`, `SUPABASE_KEY`, `SCRAPER_API_KEY`, `ZENROWS_API_KEY` exported in the environment.
+Supply the application variables through Vault or export `SUPABASE_URL`,
+`SUPABASE_KEY`, `SCRAPER_API_KEY` and `ZENROWS_API_KEY` in the environment.
 
 ### Required GitHub Secrets:
 
