@@ -63,6 +63,11 @@
     mode: "0644"
     directory_mode: "0755"
 
+- name: Remove the retired dashboard icon
+  ansible.builtin.file:
+    path: /opt/pi5-dashboard/service-icons/watchtower.png
+    state: absent
+
 - name: Copy dashboard icons
   ansible.builtin.copy:
     src: service-icons/

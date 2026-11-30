@@ -21,8 +21,6 @@
       TZ: "{{ timezone }}"
       HERMES_DASHBOARD: "{{ hermes_web_enabled | ternary('1', '0') }}"
     published_ports: "{{ [hermes_bind_address ~ ':9119:9119', hermes_bind_address ~ ':9120:9120'] if hermes_web_enabled else [] }}"
-    labels:
-      com.centurylinklabs.watchtower.enable: "false"
     restart_policy: unless-stopped
 
 - name: Manage personal Telegram integration

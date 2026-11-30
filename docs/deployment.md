@@ -52,10 +52,10 @@ directory and checks SSH host keys collected over Tailscale during setup.
 
 ### Docker image updates
 
-The Pi 4 group variables pin 11 application images to digests verified against
-its running containers. Watchtower was stopped on Pi 4 and its Ansible flag is
-disabled. Pi 5 still needs its digests verified and Watchtower switched off
-afterwards. See the [Pi 5 checklist](pi5-online-checklist.md).
+Pi 4 and Pi 5 application image digests were checked against the running
+containers. Watchtower is retired. Full Raspberry Pi deployments remove its
+old container if present and retain its volumes. Review image updates through
+Renovate pull requests.
 
 [Renovate configuration](../.github/renovate.json) is on `main`. It tracks
 Docker images in Raspberry Pi Ansible YAML and Dockerfiles, with automerge

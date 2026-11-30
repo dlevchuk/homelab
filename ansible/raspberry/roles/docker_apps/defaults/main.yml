@@ -63,7 +63,6 @@ docker_restore_force: false
 enable_homepage: true
 enable_portainer: true         # Portainer hub (UI)
 enable_dozzle: true            # Dozzle hub (UI)
-enable_watchtower: true
 enable_uptime_kuma: true
 enable_syncthing: true
 enable_speedtest: true

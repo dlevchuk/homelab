@@ -20,11 +20,6 @@ docker_app_catalog:
         enabled: "{{ enable_dozzle | bool }}"
       - name: dozzle-agent
         enabled: "{{ enable_dozzle_agent | bool }}"
-  watchtower:
-    file: docker_watchtower.yml
-    containers:
-      - name: watchtower
-        enabled: "{{ enable_watchtower | bool }}"
   uptime_kuma:
     file: docker_uptime_kuma.yml
     containers:

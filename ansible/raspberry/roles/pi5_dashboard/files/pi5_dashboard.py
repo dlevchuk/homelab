@@ -20,7 +20,7 @@ import signal
 import http.client
 from contextlib import closing
 import threading
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
@@ -378,6 +378,8 @@ HTML_TEMPLATE = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
+    timeout = 5
+
     def handle(self):
         try:
             super().handle()
@@ -581,7 +583,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    server = HTTPServer(("0.0.0.0", PORT), DashboardHandler)
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), DashboardHandler)
     print(f"[Dashboard] Starting Pi 5 Sensor & Pinout Dashboard on http://0.0.0.0:{PORT}")
     try:
         init_hardware()

@@ -52,13 +52,6 @@
         siteMonitor: {{ dozzle_hub_url }}
 {% endif %}
 
-    - Watchtower:
-        icon: watchtower
-        description: {{ local_description("Automated container updater", "Автоматичне оновлення контейнерів") }}
-        server: my-docker
-        container: watchtower
-        showStats: true
-
 {% if enable_uptime_kuma | default(true) %}
     - Uptime Kuma:
         icon: uptime-kuma

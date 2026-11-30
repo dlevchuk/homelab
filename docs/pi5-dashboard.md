@@ -50,6 +50,10 @@ Fan thresholds are 45 / 55 / 65 / 72 °C with 5 °C hysteresis. Each overlay par
 
 ## Interface and hardware errors
 
+The dashboard handles HTTP requests concurrently and gives idle connections
+five seconds to send data. If the UI stalls, compare local requests to `/sensors`
+and `/api/status` with the Docker health status before restarting the container.
+
 The hardware page shares the services page palette and card styling. In the pinout legend, muted copper indicates 5 V, ochre indicates 3.3 V, and green indicates GPIO. “Wiring & GPIO” combines the header and breadboard, highlights related modules/pins, and optionally shows all 40 pins. Supply/wiring details are collapsible. GPIO states use readable names; physical pin numbers and BCM GPIO remain separate.
 
 Connection status reflects successful API polling. The initial loading label is shown only before the first response; normal background polling keeps “Connected” visible without blinking. Errors/timeouts dim stale readings. PIR, GPIO, SPI and tachometer errors are separate; unavailable PIR is not shown as “no motion,” and missing tachometer is distinct from zero RPM. Failed GPIO/SPI initialization requires restarting the container after correcting the underlying device/permission problem.
