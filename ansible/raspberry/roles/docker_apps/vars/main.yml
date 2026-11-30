@@ -159,3 +159,10 @@ docker_app_catalog:
     containers:
       - name: gitea
         enabled: "{{ enable_gitea | bool }}"
+  metube:
+    tag: metube
+    managed: "{{ 'raspberry_pi4' in group_names }}"
+    file: docker_metube.yml
+    containers:
+      - name: metube
+        enabled: "{{ enable_metube | default(false) | bool }}"

@@ -150,6 +150,16 @@
         showStats: true
         siteMonitor: http://{{ app_host }}:8384
 
+{% if enable_metube | default(false) | bool %}
+    - MeTube:
+        icon: metube
+        href: http://{{ app_host }}:8081
+        description: {{ local_description("Media download queue", "Черга завантаження медіа") }}
+        server: my-docker
+        container: metube
+        showStats: true
+{% endif %}
+
     - Speedtest:
         icon: speedtest-tracker
         href: http://{{ app_host }}:8765

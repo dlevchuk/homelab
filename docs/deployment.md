@@ -148,3 +148,14 @@ use three 10 MiB log files each. The first full deployment may recreate containe
 to apply these limits. See [policy, overrides and verification](logging.md).
 
 The `pi5_dashboard` role deploys the Docker hardware dashboard and its local host helper. The former dashboard systemd unit is retired; persistent history stays in `/home/pi/docker/pi5-dashboard`. See [Pi 5 hardware app](pi5-dashboard.md) for operation and recovery.
+
+## MeTube on Pi 4
+
+Open MeTube over Tailscale at `http://raspberrypi.tail72e9f.ts.net:8081`
+or from the Pi 4 Homepage. MeTube binds to the Pi 4 Tailscale IPv4 address
+and relies on tailnet access controls.
+
+Downloads and queue state persist in `/home/pi/docker/metube/downloads`.
+This directory is under the Docker backup root, so large downloads can
+increase archive size. To deploy MeTube and refresh its Homepage card, limit
+the Raspberry Pi playbook to `rpi-pi4` and use `--tags metube,homepage`.

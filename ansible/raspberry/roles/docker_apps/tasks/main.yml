@@ -106,3 +106,11 @@
     - docker_app_catalog.gitea.managed | bool
     - docker_app_catalog.gitea.containers[0].enabled | bool
   tags: [gitea]
+
+- name: Manage MeTube
+  ansible.builtin.include_tasks:
+    file: "{{ docker_app_catalog.metube.file }}"
+    apply:
+      tags: [metube]
+  when: docker_app_catalog.metube.containers[0].enabled | bool
+  tags: [metube]
