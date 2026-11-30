@@ -45,10 +45,8 @@ to the full playbook.
 
 Manual run of a single Pi from GitHub: Actions → `Run Ansible Playbook` → Run workflow → `limit` (`rpi-pi4`, `rpi-zero`, `rpi-pi5`). Tick `check` for a dry-run (`--check --diff`, nothing is changed on the hosts). Shell/command tasks are skipped in check mode, so treat the result as a preview, not a guarantee.
 
-On Pi 4 running Bookworm, the common role adds Debian's `non-free-firmware`
-component to the existing Debian sources and configures the Tailscale source to
-use its dedicated signing keyring. To run only this maintenance locally, pass
-`--limit rpi-pi4 --tags pi4_bookworm_apt` to the Raspberry Pi playbook.
+Pi 4 runs Trixie arm64. Its existing FAT boot partition is mounted at
+`/boot/firmware`, and the kernel is managed by `linux-image-rpi-v8`.
 
 ## Deployment
 
