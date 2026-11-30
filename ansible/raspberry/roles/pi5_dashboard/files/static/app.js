@@ -181,47 +181,6 @@ function stopVledRainbow() {
 
 // ===== STATUS POLL =====
 let statusBusy = false;
-let lastHistoryKey, lastHistoryFetch = 0, historyRequest = 0;
-async function loadMotionHistory() {
-  if (!document.getElementById('motion-history').open) return;
-  const request = ++historyRequest;
-  const period = document.getElementById('history-period').value;
-  try {
-    const response = await fetch('/api/motion?period=' + period, {signal: AbortSignal.timeout(5000)});
-    if (!response.ok) throw new Error('History unavailable');
-    const report = await response.json();
-    if (request !== historyRequest) return;
-    lastHistoryFetch = Date.now();
-    document.getElementById('history-count').textContent = report.count + ' events';
-    const chart = document.getElementById('motion-chart');
-    chart.replaceChildren();
-    chart.setAttribute('aria-label', report.count + ' events in the selected period');
-    const max = Math.max(1, ...report.buckets);
-    report.buckets.forEach((count, index) => {
-      const bar = document.createElement('div');
-      bar.style.height = (3 + count / max * 57) + 'px';
-      bar.className = count ? 'chart-bar active' : 'chart-bar';
-      const date = new Date((report.start + index * report.bucket_seconds) * 1000);
-      bar.title = date.toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'}) + ': ' + count;
-      chart.append(bar);
-    });
-    const history = document.getElementById('pir-history');
-    history.replaceChildren();
-    for (const timestamp of report.events) {
-      const row = document.createElement('li');
-      const label = document.createElement('span'); label.textContent = 'Motion detected';
-      const date = document.createElement('time');
-      date.dateTime = new Date(timestamp * 1000).toISOString();
-      date.textContent = new Date(timestamp * 1000).toLocaleString('en-GB');
-      row.append(label, date); history.append(row);
-    }
-    if (!report.events.length) {
-      const row = document.createElement('li'); row.textContent = 'No motion events in this period'; history.append(row);
-    }
-  } catch (error) {
-    if (request === historyRequest) document.getElementById('history-count').textContent = 'Could not refresh history';
-  }
-}
 async function updateStatus() {
   if (statusBusy) return;
   statusBusy = true;
@@ -264,11 +223,6 @@ async function updateStatus() {
     document.getElementById('stat-pir-last').textContent  = data.pir_last;
     document.getElementById('chk-auto-alarm').checked     = data.auto_alarm;
 
-    const historyKey = JSON.stringify(data.pir_history || []);
-    if (historyKey !== lastHistoryKey || Date.now() - lastHistoryFetch > 30000) {
-      lastHistoryKey = historyKey;
-      loadMotionHistory();
-    }
     document.getElementById('fan-power-state').textContent =
       hardware.tachometer ? hardware.tachometer : data.fan_rpm > 0 ? 'Running' :
       data.fan_rpm === 0 && data.fan_pwm > 0 ? 'No rotation' :

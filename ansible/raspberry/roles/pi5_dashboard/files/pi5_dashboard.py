@@ -14,14 +14,12 @@ from pathlib import Path
 import sys
 import time
 import json
-import sqlite3
 import socket
 import signal
 import http.client
-from contextlib import closing
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse
 
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
 
@@ -64,42 +62,6 @@ led_generation = 0
 led_lock = threading.RLock()
 motion_alert_lock = threading.Lock()
 gpio_error = None
-
-HISTORY_DB = Path(os.environ.get("PIR_HISTORY_DB", "/data/motion.sqlite3"))
-
-
-def motion_history(timestamp=None):
-    """Keep the last 1000 rising edges, return the latest 20 for the dashboard."""
-    HISTORY_DB.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(HISTORY_DB)) as db, db:
-        db.execute("CREATE TABLE IF NOT EXISTS motion (id INTEGER PRIMARY KEY, ts REAL NOT NULL)")
-        if timestamp is not None:
-            db.execute("INSERT INTO motion(ts) VALUES (?)", (timestamp,))
-            db.execute("DELETE FROM motion WHERE id NOT IN (SELECT id FROM motion ORDER BY id DESC LIMIT 1000)")
-        return [row[0] for row in db.execute("SELECT ts FROM motion ORDER BY id DESC LIMIT 20")]
-
-
-def motion_report(period, now=None):
-    now = time.time() if now is None else now
-    if period == "hour":
-        start, bucket_seconds, bucket_count = now - 3600, 300, 12
-    elif period == "today":
-        local = time.localtime(now)
-        start = time.mktime(local[:3] + (0, 0, 0) + local[6:])
-        bucket_seconds, bucket_count = 3600, 25
-    else:
-        raise ValueError("Invalid history period")
-    motion_history()  # Initialize the database on first use.
-    with closing(sqlite3.connect(HISTORY_DB)) as db, db:
-        timestamps = [row[0] for row in db.execute(
-            "SELECT ts FROM motion WHERE ts >= ? AND ts <= ? ORDER BY id DESC", (start, now))]
-    buckets = [0] * bucket_count
-    for timestamp in timestamps:
-        index = min(bucket_count - 1, int((timestamp - start) / bucket_seconds))
-        buckets[index] += 1
-    return {"events": timestamps[:20], "count": len(timestamps), "buckets": buckets,
-            "start": start, "bucket_seconds": bucket_seconds}
-
 
 spi = None
 gpio_req = None
@@ -326,10 +288,6 @@ def pir_monitor_thread():
                 if val and not last_val:
                     pir_count += 1
                     pir_last_time = time.strftime('%H:%M:%S')
-                    try:
-                        motion_history(time.time())
-                    except (OSError, sqlite3.Error) as error:
-                        print(f"[PIR history] {error}", flush=True)
                     if auto_alarm_enabled:
                         motion_alert()
                 last_val = val
@@ -358,7 +316,6 @@ def get_system_status():
         "led_error": led_error,
         "pir_state": pir_current_state,
         "pir_count": pir_count,
-        "pir_history": motion_history(),
         "pir_last": pir_last_time,
         "auto_alarm": auto_alarm_enabled,
         "led_mode": led_current_mode,
@@ -456,12 +413,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json(host_request("GET", "/resources"))
             except (OSError, ValueError, http.client.HTTPException):
                 self._json({"resources": None}, 503)
-        elif parsed.path == "/api/motion":
-            period = parse_qs(parsed.query).get("period", ["hour"])[0]
-            try:
-                self._json(motion_report(period))
-            except ValueError:
-                self._json({"error": "Invalid period"}, status=400)
         elif parsed.path == "/api/leds/state":
             with led_lock:
                 self._json({
