@@ -83,6 +83,24 @@ PYTHON
 docker start pi5-dashboard
 ```
 
+## Electricity and Pi 5 in Home Assistant
+
+Open **Electricity & Pi 5** in the Home Assistant sidebar. The dashboard shows
+Pi Zero's planned outages and countdown, plus Pi 5 CPU temperature and PIR
+motion. The schedule panel reflects the plan, while the motion event counter
+starts over when the Pi 5 dashboard process restarts.
+
+The Home Assistant package polls Pi Zero once a minute and Pi 5's local
+dashboard every 15 seconds. When the outage schedule is stale or unreachable,
+the reminder is suppressed. The reminder sends one Companion app notification
+per scheduled slot, up to 15 minutes before it starts. If you replace the phone,
+update the `notify.mobile_app_…` action in the package.
+
+The `ha_homelab` Ansible tag deploys this package and its dashboard on Pi 5.
+The role validates the Home Assistant configuration before restarting the
+container. Existing Home Assistant integrations and dashboards stay in their
+own configuration.
+
 ## Post-migration cleanup
 
 The cleanup removes the retired dashboard unit, its standalone script and development copies, the old fan-control sudo rule, temporary migration/build uploads and unused older dashboard images. The source database is checked against the active database before removal. Docker images used by any container and images belonging to other applications are retained; no global Docker prune is performed.

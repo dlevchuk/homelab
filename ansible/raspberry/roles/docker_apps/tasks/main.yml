@@ -50,6 +50,16 @@
     - docker_application.value.options is defined
     - docker_application.value.containers[0].enabled | bool
 
+- name: Manage Home Assistant homelab configuration
+  ansible.builtin.include_tasks:
+    file: home_assistant_homelab.yml
+    apply:
+      tags: [ha_homelab]
+  when:
+    - "'raspberry_pi5' in group_names"
+    - enable_home_assistant | bool
+  tags: [ha_homelab]
+
 - name: Manage Hermes Agent
   ansible.builtin.include_tasks:
     file: "{{ docker_app_catalog.hermes.file }}"

@@ -1,0 +1,30 @@
+views:
+  - title: Electricity & Pi 5
+    path: overview
+    cards:
+      - type: entities
+        title: Planned power outages
+        entities:
+          - entity: sensor.pi_zero_outage_schedule
+            name: Schedule status
+          - entity: sensor.pi_zero_next_scheduled_outage
+            name: Next outage
+          - entity: sensor.pi_zero_minutes_until_scheduled_outage
+            name: Starts in
+          - entity: automation.scheduled_power_outage_reminder
+            name: Phone reminder
+      - type: entities
+        title: Pi 5 sensors
+        entities:
+          - entity: sensor.pi_5_cpu_temperature
+            name: CPU temperature
+          - entity: binary_sensor.pi_5_motion
+            name: PIR motion
+          - entity: sensor.pi_5_motion_events
+            name: Motion events since dashboard start
+      - type: history-graph
+        title: Pi 5 temperature and motion
+        hours_to_show: 12
+        entities:
+          - sensor.pi_5_cpu_temperature
+          - binary_sensor.pi_5_motion

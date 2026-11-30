@@ -1,0 +1,114 @@
+rest:
+  - resource: http://zero.tail72e9f.ts.net:8080/outage
+    scan_interval: 60
+    timeout: 35
+    sensor:
+      - name: Pi Zero Outage Schedule
+        unique_id: homelab_pi_zero_outage_schedule
+        value_template: >-
+          {% set update = strptime(value_json.updated_at | default(''), '%H:%M:%S', none) %}
+          {% set current = strptime(value_json.now_time | default(''), '%H:%M', none) %}
+          {% if value_json.ok | default(false) and update is not none and current is not none
+                and ((current.hour * 60 + current.minute - update.hour * 60 - update.minute) % 1440) <= 30 %}
+            {% if value_json.is_outage_now %}Scheduled outage active
+            {% elif value_json.next_outage %}Schedule available
+            {% else %}No more outages scheduled today{% endif %}
+          {% else %}
+            Schedule stale or unavailable
+          {% endif %}
+        json_attributes:
+          - next_outage
+          - active_period
+          - updated_at
+
+  - resource: http://127.0.0.1:8080/api/status
+    scan_interval: 15
+    timeout: 8
+    sensor:
+      - name: Pi 5 CPU Temperature
+        unique_id: homelab_pi5_cpu_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        value_template: "{{ value_json.cpu_temp | float(none) }}"
+      - name: Pi 5 Motion Events
+        unique_id: homelab_pi5_motion_events
+        availability: "{{ value_json.hardware.pir is none }}"
+        value_template: "{{ value_json.pir_count }}"
+    binary_sensor:
+      - name: Pi 5 Motion
+        unique_id: homelab_pi5_motion
+        device_class: motion
+        availability: "{{ value_json.hardware.pir is none }}"
+        value_template: "{{ value_json.pir_state }}"
+
+template:
+  - sensor:
+      - name: Pi Zero Next Scheduled Outage
+        unique_id: homelab_pi_zero_next_scheduled_outage
+        availability: "{{ has_value('sensor.pi_zero_outage_schedule') }}"
+        state: >-
+          {% set next = state_attr('sensor.pi_zero_outage_schedule', 'next_outage') %}
+          {% if is_state('sensor.pi_zero_outage_schedule', 'Schedule stale or unavailable') %}
+            Schedule stale or unavailable
+          {% elif next %}
+            {{ next.start_time }}–{{ next.end_time }}
+          {% else %}
+            None scheduled today
+          {% endif %}
+      - name: Pi Zero Minutes Until Scheduled Outage
+        unique_id: homelab_pi_zero_minutes_until_scheduled_outage
+        unit_of_measurement: min
+        availability: >-
+          {{ has_value('sensor.pi_zero_outage_schedule')
+             and not is_state('sensor.pi_zero_outage_schedule', 'Schedule stale or unavailable')
+             and state_attr('sensor.pi_zero_outage_schedule', 'next_outage') is mapping }}
+        state: >-
+          {{ (state_attr('sensor.pi_zero_outage_schedule', 'next_outage') or {}).get('delta_min') }}
+
+input_text:
+  pi_zero_last_outage_reminder:
+    name: Last scheduled outage reminder
+    max: 24
+
+automation:
+  - id: homelab_pi_zero_outage_reminder
+    alias: Scheduled power outage reminder
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    conditions:
+      - condition: numeric_state
+        entity_id: sensor.pi_zero_minutes_until_scheduled_outage
+        above: 0
+        below: 16
+    actions:
+      - variables:
+          next_slot: "{{ state_attr('sensor.pi_zero_outage_schedule', 'next_outage') }}"
+      - condition: template
+        value_template: "{{ next_slot is mapping }}"
+      - variables:
+          reminder_key: "{{ now().date() }} {{ next_slot.start_time }}"
+      - condition: template
+        value_template: "{{ states('input_text.pi_zero_last_outage_reminder') != reminder_key }}"
+      - action: notify.mobile_app_glados
+        data:
+          title: Scheduled power outage
+          message: >-
+            Power is scheduled to be off from {{ next_slot.start_time }} to {{ next_slot.end_time }}.
+            It starts in about {{ next_slot.delta_min }} minutes.
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.pi_zero_last_outage_reminder
+        data:
+          value: "{{ reminder_key }}"
+
+lovelace:
+  dashboards:
+    electricity-pi5:
+      mode: yaml
+      title: Electricity & Pi 5
+      icon: mdi:transmission-tower
+      show_in_sidebar: true
+      filename: homelab-electricity-dashboard.yaml
