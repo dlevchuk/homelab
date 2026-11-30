@@ -50,6 +50,16 @@
     - docker_application.value.options is defined
     - docker_application.value.containers[0].enabled | bool
 
+- name: Manage the Pi 5 MQTT broker
+  ansible.builtin.include_tasks:
+    file: "{{ docker_app_catalog.mosquitto.file }}"
+    apply:
+      tags: [mosquitto]
+  when:
+    - docker_app_catalog.mosquitto.managed | bool
+    - docker_app_catalog.mosquitto.containers[0].enabled | bool
+  tags: [mosquitto]
+
 - name: Manage Hermes Agent
   ansible.builtin.include_tasks:
     file: "{{ docker_app_catalog.hermes.file }}"

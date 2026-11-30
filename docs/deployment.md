@@ -52,10 +52,10 @@ directory and checks SSH host keys collected over Tailscale during setup.
 
 ### Docker image updates
 
-The Pi 4 group variables pin 11 application images to digests verified against
-its running containers. Watchtower was stopped on Pi 4 and its Ansible flag is
-disabled. Pi 5 still needs its digests verified and Watchtower switched off
-afterwards. See the [Pi 5 checklist](pi5-online-checklist.md).
+The Pi 4 and Pi 5 group variables pin application images to digests verified
+against running containers (11 on Pi 4 and eight on Pi 5). Watchtower was
+stopped and disabled on both hosts. Mosquitto on Pi 5 is pinned separately to
+an ARM64-compatible manifest. See the [Pi 5 checklist](pi5-online-checklist.md).
 
 [Renovate configuration](../.github/renovate.json) is on `main`. It tracks
 Docker images in Raspberry Pi Ansible YAML and Dockerfiles, with automerge
@@ -81,8 +81,8 @@ application env files with mode `0600`.
 
 ### Recover a deployment without GitHub Secrets
 
-The existing local recovery vault contains 13 variables recovered from Pi Zero
-and Pi 4. Pi 5 Wi-Fi profiles are pending. GitHub-only credentials, including
+The local recovery vault includes application variables recovered from Pi Zero
+and Pi 4, and managed Wi-Fi profiles for Pi 4 and Pi 5. GitHub-only credentials, including
 Tailscale OAuth for CI, require recovery from their original source. To create
 a replacement vault, use `ansible-vault create /path/to/raspberry.vault.yml`.
 The playbook accepts the following encrypted variables.

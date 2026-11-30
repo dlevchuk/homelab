@@ -1,33 +1,41 @@
 # Pi 5 після ввімкнення
 
-Стан на 30 листопада 2026 року. Pi 5 вимкнений. Завдання нижче можна виконати незалежно одне від одного після відновлення доступу.
+Стан на 30 листопада 2026 року. Pi 5 відповідає через LAN. SSH через адресу
+Tailscale з робочого Mac не відповів, хоча сам вузол відповідає на Tailscale ping.
 
 ## Доступ
 
-- [ ] Перевірити SSH через Tailscale і стан Docker.
+- [x] Перевірити доступ і стан Docker. Для розгортання використано `pi5.local`
+  та збережений ключ хоста через `HostKeyAlias`.
 
   ```bash
   ssh -i ~/.ssh/raspberry -o BatchMode=yes -o ConnectTimeout=7 \
-    pi@pi5.tail72e9f.ts.net 'hostname; systemctl is-active tailscaled docker; docker ps'
+    -o HostKeyAlias=pi5.tail72e9f.ts.net \
+    pi@pi5.local 'hostname; systemctl is-active tailscaled docker; docker ps'
   ```
 
 ## MQTT для Home Assistant
 
-- [ ] Перевірити, що контейнер Home Assistant використовує host network і порт `1883` вільний.
-- [ ] Додати Mosquitto в Ansible, увімкнути його лише на Pi 5. Перевірений ARM64-образ — `eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4`.
-- [ ] Розгорнути брокер із `allow_anonymous true`. Обмежити доступ адресою `127.0.0.1:1883` на Pi 5.
-- [ ] Додати MQTT-інтеграцію в Home Assistant із брокером `127.0.0.1:1883` і порожніми полями логіна та пароля. Перевірити публікацію й отримання тестового повідомлення, а також відсутність MQTT-порту на LAN і Tailscale.
+- [x] Перевірити host network Home Assistant та доступність порту `1883`.
+- [x] Додати й розгорнути Mosquitto через Ansible лише на Pi 5. Брокер
+  слухає `127.0.0.1:1883` з `allow_anonymous true`. Порт недоступний через
+  LAN і Tailscale. MQTT publish/subscribe із контейнера Home Assistant пройшов.
+- [ ] Додати MQTT-інтеграцію в Home Assistant через **Settings → Devices & services**
+  із брокером `127.0.0.1:1883` та порожніми полями логіна й пароля.
 
 ## Digest-піни та Watchtower
 
-- [ ] Зняти `RepoDigests` за ID образів, які реально використовують запущені контейнери Pi 5. Локально зібраний `pi5-dashboard` звірити окремо з його Dockerfile.
-- [ ] Додати й перевірити digest-піни Pi 5 в Ansible. Після звірки зупинити Watchtower та вимкнути його автозапуск на Pi 5. Підтвердити, що решта контейнерів працює.
+- [x] Звірити вісім digest із запущеними зовнішніми образами, зафіксувати їх у
+  групових змінних Pi 5 і зупинити Watchtower з політикою `restart=no`.
+  Решта контейнерів працює. `pi5-dashboard` зібрано з Dockerfile окремо.
 - [ ] Конфігурація Renovate вже є в `main`. Підтвердити доступ GitHub App до `dlevchuk/homelab` і перевірити перший PR із digest-оновленнями. Automerge має залишатися вимкненим.
 
 ## Резервна копія секретів
 
-- [ ] Додати відновлені керовані профілі Wi‑Fi Pi 5 до наявного зашифрованого Ansible Vault під ключем `vault_wifi_config_by_host.rpi-pi5`. Зберегти записи інших хостів і перевірити розшифрування без виводу значень. Пароль Vault зберігається в macOS Keychain.
+- [x] Зберегти сім керованих мереж Pi 5 та fallback AP у зашифрованому Vault
+  під ключем `vault_wifi_config_by_host.rpi-pi5`. Перевірено розшифрування.
 
 ## Дашборд Pi 5
 
-- [ ] Розгорнути локальні зміни `pi5_dashboard` окремим тегом Ansible. Перевірити головну сторінку, `/sensors`, статичні ресурси, стан host helper і читання датчиків.
+- [x] Розгорнути `pi5_dashboard` і перевірити головну сторінку, `/sensors`,
+  статичні ресурси, відповідь API датчиків, стан host helper і healthcheck контейнера.
