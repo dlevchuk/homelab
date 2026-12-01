@@ -329,7 +329,7 @@ async function toggleAutoAlarm(enabled) {
 }
 
 
-function serviceRow(name, service, container, icons, check, checksFailed) {
+function serviceRow(name, service, container, icons, check, checksFailed, hostMonitoring = true) {
   const row = document.createElement('li');
   row.className = 'service-row';
   if (container?.name) row.dataset.container = container.name;
@@ -386,7 +386,7 @@ function serviceRow(name, service, container, icons, check, checksFailed) {
     description.title = service.description;
     row.append(description);
   }
-  const monitor = service?.href && service.siteMonitor !== false;
+  const monitor = hostMonitoring && service?.href && service.siteMonitor !== false;
   if (container && !monitor) {
     const status = document.createElement('span');
     const unhealthy = container.status.includes('(unhealthy)');
@@ -426,7 +426,7 @@ function serviceRow(name, service, container, icons, check, checksFailed) {
     item.append(caption, amount);
     usage.append(item);
   }
-  row.append(usage);
+  if (hostMonitoring) row.append(usage);
   return row;
 }
 
@@ -625,7 +625,7 @@ async function updateServices() {
   try {
     const response = await fetch('/api/services', {signal: AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error(response.status);
-    const {groups, containers, bookmarks, icons, checks, incidents, container_sample, discover_containers, hidden_containers} = await response.json();
+    const {groups, containers, bookmarks, icons, checks, incidents, container_sample, discover_containers, hidden_containers, host_monitoring} = await response.json();
     if (containers !== null) lastContainers = containers;
     if (container_sample?.updated_at) lastContainerUpdate = container_sample.updated_at;
     if (checks !== null) lastChecks = checks;
@@ -645,7 +645,7 @@ async function updateServices() {
             if (container) listedContainers.add(container.name);
             const missing = containers !== null && service.container && !container;
             rows.push(serviceRow(title, service, missing ? {state: 'missing', status: 'Container missing'} : container,
-                                 availableIcons, lastChecks?.[service.href], checks === null));
+                                 availableIcons, lastChecks?.[service.href], checks === null, host_monitoring));
           }
         }
         rowsByGroup.set(name, rows);
@@ -662,8 +662,8 @@ async function updateServices() {
     renderServiceGroups(rowsByGroup);
     updateAvailabilitySummary(serviceLinks, checks);
     renderIncidentJournal(serviceLinks, incidents);
-    showServiceFreshness(status, containers === null || !container_sample?.updated_at ||
-      container_sample.stale || Date.now() / 1000 - container_sample.updated_at > 60);
+    showServiceFreshness(status, host_monitoring && (containers === null || !container_sample?.updated_at ||
+      container_sample.stale || Date.now() / 1000 - container_sample.updated_at > 60));
   } catch {
     updateAvailabilitySummary(serviceLinks, null);
     showServiceFreshness(status, true);
@@ -705,8 +705,11 @@ function showPage() {
     pageTimers = [setInterval(updateStatus, 800)];
   } else {
     updateServices();
-    updateHostResources();
-    pageTimers = [setInterval(updateServices, 15000), setInterval(updateHostResources, 15000)];
+    pageTimers = [setInterval(updateServices, 15000)];
+    if (servicesPage.dataset.hostMonitoring === '1') {
+      updateHostResources();
+      pageTimers.push(setInterval(updateHostResources, 15000));
+    }
   }
 }
 

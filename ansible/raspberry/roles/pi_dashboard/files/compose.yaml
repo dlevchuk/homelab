@@ -1,0 +1,20 @@
+services:
+  dashboard:
+    build: .
+    ports:
+      - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-8080}:8080"
+    environment:
+      DASHBOARD_CONFIG: /etc/dashboard/dashboard.json
+    volumes:
+      - type: bind
+        source: ./dashboard.json
+        target: /etc/dashboard/dashboard.json
+        read_only: true
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

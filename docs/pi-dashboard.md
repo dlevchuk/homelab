@@ -32,24 +32,43 @@ Set these values in inventory group or host variables and apply the `pi_dashboar
 | `pi_dashboard_services`, `pi_dashboard_bookmarks` | Override the generated catalogs with grouped lists of cards or bookmarks. Defaults reuse the existing Homepage templates and service flags. |
 | `pi_dashboard_replace_homepage` | On port 3005, hand over the port from Homepage after the new image and helper are ready. |
 
-For example, a custom service catalog can use any group name and order:
+Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that directory read-only in Docker. The web app and host helper read the same file. Edit inventory variables on managed hosts and reapply the role. The JSON controls the content, and the role still controls listening addresses, hardware permissions and the local socket.
 
-```yaml
-pi_dashboard_services:
-  - Tools:
-      - Portainer:
-          href: http://pi4.example:9000
-          description: Docker management
-          icon: portainer
-          container: portainer
-pi_dashboard_bookmarks:
-  - Documentation:
-      - Ansible:
-          - href: https://docs.ansible.com/
-            abbr: AN
+```json
+{
+  "title": "Raspberry Pi 4",
+  "favicon": "favicon-pi4",
+  "sensors": false,
+  "docker": {
+    "discover": true,
+    "hiddenContainers": ["pi-dashboard"]
+  },
+  "services": {
+    "Tools": [
+      {
+        "name": "Portainer",
+        "url": "http://pi4.example:9000",
+        "description": "Docker management",
+        "icon": "portainer",
+        "container": "portainer"
+      }
+    ]
+  },
+  "bookmarks": {
+    "Documentation": [
+      {"name": "Ansible", "url": "https://docs.ansible.com/"}
+    ]
+  }
+}
 ```
 
-Use `siteMonitor` on a service card to check a URL different from its link, or set `siteMonitor: false` to skip the HTTP check. Set `icon` to a PNG filename stem from the role's `files/service-icons/`. Unknown service icons use the local Docker icon. Container metrics are linked by Docker container name.
+Group and card order follow the file. Use `siteMonitor` on a service to check a URL different from its link, or set it to `false` to skip that check. Use a PNG filename stem for `icon`. The icon folder includes a Docker fallback. Service links and bookmarks use absolute HTTP(S) URLs.
+
+## Standalone Docker
+
+Copy the role's `files/` directory as the Docker build context, or share the portable ZIP. The bundle includes the Dockerfile, Compose file, application, example JSON, favicons and static assets. Start with `cp dashboard.example.json dashboard.json` followed by `docker compose up -d --build`. The default published address is `127.0.0.1:8080`. See the [standalone instructions](../ansible/raspberry/roles/pi_dashboard/files/README.md) for port overrides and configuration reload.
+
+Standalone Docker provides the catalog and bookmarks without Ansible. The managed profile adds HTTP checks, Docker metrics and discovery, host history, and optional hardware controls through the host helper. The standalone container can be built without the Pi 5 GPIO libraries. For distribution as a prebuilt image, the next step is a multi-architecture release and Compose that refers to the image tag.
 
 ## Runtime and data
 

@@ -1,12 +1,13 @@
 FROM debian:trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-libgpiod python3-spidev tzdata \
+ARG PI5_HARDWARE=0
+RUN apt-get update && apt-get install -y --no-install-recommends python3 tzdata \
+    && if [ "$PI5_HARDWARE" = 1 ]; then apt-get install -y --no-install-recommends python3-libgpiod python3-spidev; fi \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY pi5_dashboard.py services.json bookmarks.json favicon-pi5-v2.png favicon-pi5-v3.ico favicon-pi4.png favicon-pi4.ico ./
+COPY pi5_dashboard.py dashboard_config.py dashboard.example.json favicon-pi5-v2.png favicon-pi5-v3.ico favicon-pi4.png favicon-pi4.ico ./
 COPY service-icons ./service-icons
 COPY static ./static
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DASHBOARD_PORT=8080 \
-    DASHBOARD_HOST_SOCKET=/run/pi5-dashboard-host/api.sock
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 1000:1000
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \

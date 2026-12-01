@@ -21,22 +21,25 @@ import http.client
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
+from dashboard_config import read_config
 
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
 
-TITLE = os.environ.get("DASHBOARD_TITLE", "Raspberry Pi")
-SENSORS = os.environ.get("DASHBOARD_SENSORS", "0") == "1"
+CONFIG_FILE = os.environ.get("DASHBOARD_CONFIG", Path(__file__).with_name("dashboard.example.json"))
+CONFIG, SERVICES, BOOKMARKS = read_config(CONFIG_FILE)
+TITLE = CONFIG.get("title", "Raspberry Pi")
 PI5_HARDWARE = os.environ.get("DASHBOARD_PI5_HARDWARE", "0") == "1"
-FAVICON = os.environ.get("DASHBOARD_FAVICON", "raspberry-pi")
-DISCOVER_CONTAINERS = os.environ.get("DASHBOARD_DISCOVER_CONTAINERS", "1") == "1"
-HIDDEN_CONTAINERS = json.loads(os.environ.get("DASHBOARD_HIDDEN_CONTAINERS", "[]"))
+HOST_SOCKET = os.environ.get("DASHBOARD_HOST_SOCKET")
+SENSORS = CONFIG.get("sensors", False) and PI5_HARDWARE
+FAVICON = CONFIG.get("favicon", "raspberry-pi")
+DOCKER = CONFIG.get("docker", {})
 
 SERVICE_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
 
-HOST_SOCKET = os.environ.get("DASHBOARD_HOST_SOCKET", "/run/pi5-dashboard-host/api.sock")
-
 
 def host_request(method, path, payload=None):
+    if not HOST_SOCKET:
+        raise OSError("Host helper is disabled")
     connection = http.client.HTTPConnection("localhost", timeout=4)
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(4)
@@ -364,6 +367,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             current = 'aria-current="page"'
             page = (HTML_TEMPLATE
                     .replace("__DASHBOARD_TITLE__", escape(TITLE))
+                    .replace("__PINOUT_CSS__", '<link rel="stylesheet" href="/static/pinout.css">' if SENSORS else "")
+                    .replace("__PINOUT_JS__", '<script src="/static/pinout.js"></script>' if SENSORS else "")
+                    .replace("__HOST_WIDGETS_HIDDEN__", "" if HOST_SOCKET else "hidden")
+                    .replace("__HOST_MONITORING__", "1" if HOST_SOCKET else "0")
                     .replace("__SENSORS_NAV__", '<a href="/sensors" __HARDWARE_CURRENT__>Sensors & Pins</a>' if SENSORS else "")
                     .replace("__SERVICES_HIDDEN__", "hidden" if sensors else "")
                     .replace("__HARDWARE_HIDDEN__", "" if sensors else "hidden")
@@ -415,13 +422,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.wfile.write(content)
         elif parsed.path == "/api/health":
             try:
-                host_request("GET", "/status")
+                if HOST_SOCKET:
+                    host_request("GET", "/status")
             except (OSError, ValueError, http.client.HTTPException):
                 self._json({"ok": False}, 503)
             else:
                 self._json({"ok": True})
         elif parsed.path == "/api/services":
-            groups = json.loads(Path(__file__).with_name("services.json").read_text())
             try:
                 container_sample = host_request("GET", "/containers")
             except (OSError, ValueError, http.client.HTTPException):
@@ -430,11 +437,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 availability = host_request("GET", "/checks")
             except (OSError, ValueError, http.client.HTTPException):
                 availability = {"checks": None, "incidents": None}
-            bookmarks = json.loads(Path(__file__).with_name("bookmarks.json").read_text())
-            self._json({"groups": groups, "containers": container_sample.pop("containers"),
+            self._json({"groups": SERVICES, "containers": container_sample.pop("containers"),
                         "container_sample": container_sample, **availability,
-                        "bookmarks": bookmarks, "icons": sorted(SERVICE_ICONS),
-                        "discover_containers": DISCOVER_CONTAINERS, "hidden_containers": HIDDEN_CONTAINERS})
+                        "bookmarks": BOOKMARKS, "icons": sorted(SERVICE_ICONS),
+                        "discover_containers": bool(HOST_SOCKET) and DOCKER.get("discover", True),
+                        "hidden_containers": DOCKER.get("hiddenContainers", []), "host_monitoring": bool(HOST_SOCKET)})
         elif parsed.path == "/api/resources":
             try:
                 self._json(host_request("GET", "/resources"))

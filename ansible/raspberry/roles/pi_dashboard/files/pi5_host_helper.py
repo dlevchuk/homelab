@@ -9,14 +9,14 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPSConnection, HTTPException
-from pathlib import Path
 from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler
 import pi5_dashboard_history as history
+from dashboard_config import read_config
 from pi5_host_metrics import read_cpu_times, read_host_usage, read_metrics
 
 SOCKET = os.environ.get('DASHBOARD_HOST_SOCKET', '/run/pi5-dashboard-host/api.sock')
-SERVICES_FILE = Path(os.environ.get('DASHBOARD_SERVICES_FILE', '/opt/pi5-dashboard/services.json'))
+CONFIG_FILE = os.environ.get('DASHBOARD_CONFIG', '/opt/pi5-dashboard/config/dashboard.json')
 PI5_HARDWARE = os.environ.get('DASHBOARD_PI5_HARDWARE', '1') == '1'
 container_usage = {}
 container_sample = None
@@ -101,7 +101,7 @@ def refresh_service_checks():
     with ThreadPoolExecutor(max_workers=4) as pool:
         while True:
             try:
-                groups = json.loads(SERVICES_FILE.read_text())
+                _, groups, _ = read_config(CONFIG_FILE)
                 targets = {}
                 for group in groups:
                     for entries in group.values():

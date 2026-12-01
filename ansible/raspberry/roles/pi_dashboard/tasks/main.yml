@@ -52,13 +52,14 @@
   loop:
     - /opt/{{ pi_dashboard_instance }}
     - /opt/{{ pi_dashboard_instance }}-host
+    - /opt/{{ pi_dashboard_instance }}/config
 
 - name: Copy container build sources
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "/opt/{{ pi_dashboard_instance }}/{{ item }}"
     mode: "0644"
-  loop: [Dockerfile, pi5_dashboard.py, favicon-pi5-v2.png, favicon-pi5-v3.ico, favicon-pi4.png, favicon-pi4.ico]
+  loop: [Dockerfile, pi5_dashboard.py, dashboard_config.py, dashboard.example.json, favicon-pi5-v2.png, favicon-pi5-v3.ico, favicon-pi4.png, favicon-pi4.ico]
 
 - name: Copy dashboard static assets
   ansible.builtin.copy:
@@ -86,26 +87,22 @@
     mode: "0644"
     directory_mode: "0755"
 
-- name: Render dashboard services from the shared Homepage catalog
-  ansible.builtin.copy:
-    content: "{{ pi_dashboard_services | to_json }}"
-    dest: /opt/{{ pi_dashboard_instance }}/services.json
+- name: Render dashboard.json
+  ansible.builtin.template:
+    src: dashboard.json.j2
+    dest: /opt/{{ pi_dashboard_instance }}/config/dashboard.json
     mode: "0644"
   vars:
     homepage_service_locale: en
-
-- name: Render dashboard bookmarks from the shared Homepage catalog
-  ansible.builtin.copy:
-    content: "{{ pi_dashboard_bookmarks | to_json }}"
-    dest: /opt/{{ pi_dashboard_instance }}/bookmarks.json
-    mode: "0644"
+  register: dashboard_config
+  notify: Restart dashboard host helper
 
 - name: Copy host helper sources
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "/opt/{{ pi_dashboard_instance }}-host/{{ item }}"
     mode: "0644"
-  loop: [pi5_host_helper.py, pi5_host_metrics.py, pi5_dashboard_history.py]
+  loop: [dashboard_config.py, pi5_host_helper.py, pi5_host_metrics.py, pi5_dashboard_history.py]
   notify: Restart dashboard host helper
 
 - name: Deploy host helper service
@@ -159,13 +156,15 @@
     set -eu
     image=local/{{ pi_dashboard_instance }}:latest
     before=$(docker image ls --no-trunc --quiet "$image")
-    docker build --pull=false --provenance=false --quiet --tag "$image" /opt/{{ pi_dashboard_instance }}
+    docker build --pull=false --provenance=false --quiet --tag "$image" \
+      --build-arg "PI5_HARDWARE=$PI5_HARDWARE" /opt/{{ pi_dashboard_instance }}
     after=$(docker image ls --no-trunc --quiet "$image")
     if [ "$before" != "$after" ]; then
       echo image-changed
     fi
   environment:
     DOCKER_BUILDKIT: "1"
+    PI5_HARDWARE: "{{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}"
   register: dashboard_image_build
   changed_when: "'image-changed' in dashboard_image_build.stdout_lines"
   retries: 3
@@ -244,6 +243,7 @@
         image: local/{{ pi_dashboard_instance }}:latest
         state: started
         restart_policy: unless-stopped
+        restart: "{{ dashboard_config.changed }}"
         stop_timeout: 10
         user: "{{ ansible_facts.getent_passwd[ansible_user | default('pi')][1] }}:{{ ansible_facts.getent_passwd[ansible_user | default('pi')][2] }}"
         groups: "{{ dashboard_devices.results | map(attribute='stat.gid') | map('string') | unique | list if pi_dashboard_pi5_hardware | bool else [] }}"
@@ -257,15 +257,12 @@
           - "/tmp:rw,noexec,nosuid,size=16m"
         volumes:
           - /run/{{ pi_dashboard_instance }}-host:/run/dashboard-host:ro
+          - /opt/{{ pi_dashboard_instance }}/config:/etc/dashboard:ro
         env:
           TZ: Europe/Kyiv
           DASHBOARD_HOST_SOCKET: /run/dashboard-host/api.sock
-          DASHBOARD_TITLE: "{{ pi_dashboard_title }}"
-          DASHBOARD_FAVICON: "{{ pi_dashboard_favicon }}"
-          DASHBOARD_SENSORS: "{{ '1' if pi_dashboard_sensors | bool else '0' }}"
+          DASHBOARD_CONFIG: /etc/dashboard/dashboard.json
           DASHBOARD_PI5_HARDWARE: "{{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}"
-          DASHBOARD_DISCOVER_CONTAINERS: "{{ '1' if pi_dashboard_discover_containers | bool else '0' }}"
-          DASHBOARD_HIDDEN_CONTAINERS: "{{ (pi_dashboard_hidden_containers + [pi_dashboard_instance]) | to_json }}"
         published_ports:
           - "{{ pi_dashboard_bind }}:{{ pi_dashboard_port }}:8080"
         log_driver: json-file

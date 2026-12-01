@@ -2,9 +2,12 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import sys
 from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ansible/raspberry/roles/pi_dashboard/files/pi5_dashboard.py"
+sys.path.insert(0, str(SCRIPT.parent))
+from dashboard_config import read_groups
 SPEC = importlib.util.spec_from_file_location("pi_dashboard", SCRIPT)
 DASHBOARD = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DASHBOARD)
@@ -31,3 +34,22 @@ class DashboardProfiles(unittest.TestCase):
             DASHBOARD.DashboardHandler.do_GET(sensors)
             page = sensors.wfile.write.call_args.args[0].decode()
             self.assertIn('<a href="/sensors" aria-current="page">Sensors & Pins</a>', page)
+
+    def test_standalone_services_and_health_work_without_helper(self):
+        with patch.object(DASHBOARD, "HOST_SOCKET", None):
+            request = Mock(path="/api/health")
+            DASHBOARD.DashboardHandler.do_GET(request)
+            request._json.assert_called_once_with({"ok": True})
+            request = Mock(path="/api/services")
+            DASHBOARD.DashboardHandler.do_GET(request)
+            payload = request._json.call_args.args[0]
+            self.assertFalse(payload["host_monitoring"])
+            self.assertFalse(payload["discover_containers"])
+            self.assertTrue(payload["groups"])
+            self.assertTrue(payload["bookmarks"])
+
+    def test_config_rejects_non_web_urls(self):
+        with self.assertRaisesRegex(ValueError, "absolute HTTP"):
+            read_groups(
+                {"Tools": [{"name": "Example", "url": "file:///tmp/example"}]}
+            )

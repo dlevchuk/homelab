@@ -1,0 +1,37 @@
+{% set services = namespace(groups={}) %}
+{% for group in pi_dashboard_services %}
+{% for name, cards in group.items() %}
+{% set entries = namespace(items=[]) %}
+{% for card in cards or [] %}
+{% for title, details in card.items() %}
+{% set fields = details | dict2items | rejectattr('key', 'in', ['href', 'server', 'showStats']) | items2dict %}
+{% set url = {'url': details.href} if details.href is defined else {} %}
+{% set entries.items = entries.items + [fields | combine({'name': title}, url)] %}
+{% endfor %}
+{% endfor %}
+{% set services.groups = services.groups | combine({name: services.groups.get(name, []) + entries.items}) %}
+{% endfor %}
+{% endfor %}
+{% set bookmarks = namespace(groups={}) %}
+{% for group in pi_dashboard_bookmarks %}
+{% for name, cards in group.items() %}
+{% set entries = namespace(items=[]) %}
+{% for card in cards or [] %}
+{% for title, details in card.items() %}
+{% set entries.items = entries.items + [{'name': title, 'url': details[0].href}] %}
+{% endfor %}
+{% endfor %}
+{% set bookmarks.groups = bookmarks.groups | combine({name: bookmarks.groups.get(name, []) + entries.items}) %}
+{% endfor %}
+{% endfor %}
+{{ {
+  'title': pi_dashboard_title,
+  'favicon': pi_dashboard_favicon,
+  'sensors': pi_dashboard_sensors | bool,
+  'docker': {
+    'discover': pi_dashboard_discover_containers | bool,
+    'hiddenContainers': pi_dashboard_hidden_containers + [pi_dashboard_instance]
+  },
+  'services': services.groups,
+  'bookmarks': bookmarks.groups
+} | to_nice_json(sort_keys=false) }}

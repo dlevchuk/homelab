@@ -2,9 +2,11 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import sys
 from unittest.mock import Mock, call
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'ansible/raspberry/roles/pi_dashboard/files/pi5_dashboard.py'
+sys.path.insert(0, str(SCRIPT.parent))
 
 
 class LedCommands(unittest.TestCase):
