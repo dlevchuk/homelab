@@ -225,3 +225,10 @@ own configuration.
 Home Assistant rechecks the Pi Zero outage schedule during the minute five minutes before the reported start. If a forced refresh confirms the same start, it asks host systemd-logind for an orderly power-off over the existing local D-Bus mount. A failed refresh, changed start or missed window skips shutdown. Midnight starts are covered when the upstream JSON already includes tomorrow's schedule.
 
 Disable **Pi 5 scheduled outage shutdown** under Home Assistant automations to pause it. If the scheduled outage is cancelled after the Pi has powered off, or its power supply stays on, wake it with the power button. Home Assistant runs on Pi 5 and is offline while it is off.
+
+
+### Optional Ukrainian data sources
+
+The Car dashboard can show current weather from Home Assistant entities provided by the [Ukrainian Hydrometeorological Center integration](https://github.com/denysdovhan/ha-ukr-hmc). In the integration, add a weather location for forecast-based conditions or a weather station for measured conditions.
+
+[Ukraine Energy Monitor](https://github.com/fastiuk/ukraine-energy-monitor) can be configured for the same provider and outage group as Pi Zero. Compare its next outage timestamp and source status with Pi Zero before using it in the shutdown automation.

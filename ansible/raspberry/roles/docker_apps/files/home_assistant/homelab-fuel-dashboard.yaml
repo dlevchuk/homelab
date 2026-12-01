@@ -105,6 +105,20 @@ views:
               {% else %}
               Road forecast unavailable.
               {% endif %}
+          - type: markdown
+            title: Ukrainian Hydrometeorological Center
+            show_empty: false
+            grid_options:
+              columns: 12
+              rows: auto
+            content: |
+              {%- for entity in integration_entities('ukr_hmc') -%}
+                {%- if entity.startswith('weather.') and has_value(entity) -%}
+              - **{{ state_attr(entity, 'friendly_name') or 'Weather' }}**
+                  {%- set temperature = state_attr(entity, 'temperature') %}
+                  {%- if temperature is not none %} · {{ temperature }} {{ state_attr(entity, 'temperature_unit') or '°C' }}{% endif %} · {{ states(entity) | replace('-', ' ') | capitalize }}{{ '\n' }}
+                {%- endif -%}
+              {%- endfor -%}
           - type: button
             name: Traffic map
             icon: mdi:traffic-light-outline
