@@ -1,5 +1,4 @@
 """Host-only telemetry; importing this module never acquires GPIO lines."""
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -27,22 +26,34 @@ def get_gpio_status():
     return states
 
 
-def read_uptime_seconds():
-    return int(float(Path("/proc/uptime").read_text().split()[0]))
+def read_uptime_seconds(proc=Path("/proc")):
+    return int(float((proc / "uptime").read_text().split()[0]))
+
+
+def read_cpu_temp():
+    try:
+        return round(int(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000, 1)
+    except (OSError, ValueError):
+        try:
+            output = subprocess.check_output(["vcgencmd", "measure_temp"], text=True,
+                                             timeout=1, stderr=subprocess.DEVNULL)
+            return float(output.strip().removeprefix("temp=").removesuffix("'C"))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+
+def read_throttled():
+    try:
+        value = subprocess.check_output(["vcgencmd", "get_throttled"], text=True,
+                                        timeout=1, stderr=subprocess.DEVNULL).strip()
+        return hex(int(value.removeprefix("throttled="), 16))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def read_metrics(include_pins=True):
-    # CPU temperature
-    cpu_temp = None
-    try:
-        cpu_temp_mc = int(Path("/sys/class/thermal/thermal_zone0/temp").read_text())
-        cpu_temp = f"{cpu_temp_mc / 1000:.1f}"
-    except (OSError, ValueError):
-        try:
-            output = subprocess.check_output(["vcgencmd", "measure_temp"], text=True, timeout=1)
-            cpu_temp = output.replace("temp=", "").replace("'C", "").strip()
-        except (OSError, subprocess.SubprocessError):
-            pass
+    temperature = read_cpu_temp()
+    cpu_temp = None if temperature is None else f"{temperature:.1f}"
 
     # 2. Fan status
     fan_state = None
@@ -75,39 +86,32 @@ def read_metrics(include_pins=True):
     except (OSError, ValueError, IndexError):
         pass
 
-    # 4. Throttling
-    throttled = "0x0"
-    try:
-        out = subprocess.check_output(['vcgencmd', 'get_throttled'], text=True)
-        throttled = out.replace("throttled=", "").strip()
-    except: pass
-
     return {"gpio": get_gpio_status() if include_pins else {}, "cpu_temp": cpu_temp,
             "fan_state": fan_state, "fan_pwm": fan_pwm, "fan_rpm": fan_rpm,
-            "uptime": uptime_str, "throttled": throttled}
+            "uptime": uptime_str, "throttled": read_throttled()}
 
 
-def read_cpu_times():
-    fields = Path("/proc/stat").read_text().splitlines()[0].split()
+def read_cpu_times(proc=Path("/proc")):
+    fields = (proc / "stat").read_text().splitlines()[0].split()
     times = [int(value) for value in fields[1:9]]
     return sum(times), times[3] + times[4]
 
 
-def read_host_usage(previous, current):
+def read_host_usage(previous, current, proc=Path("/proc"), disk_path="/"):
     total = current[0] - previous[0]
     idle = current[1] - previous[1]
     cpu_percent = round(100 * (total - idle) / total, 1) if total > 0 else None
 
     memory = {}
-    for line in Path("/proc/meminfo").read_text().splitlines():
+    for line in (proc / "meminfo").read_text().splitlines():
         name, _, value = line.partition(":")
         if name in ("MemTotal", "MemAvailable"):
             memory[name] = int(value.split()[0]) * 1024
-    disk = shutil.disk_usage("/")
+    disk = shutil.disk_usage(disk_path)
     return {
         "cpu_percent": cpu_percent,
-        "load_average": os.getloadavg(),
-        "uptime_seconds": read_uptime_seconds(),
+        "load_average": tuple(float(value) for value in (proc / "loadavg").read_text().split()[:3]),
+        "uptime_seconds": read_uptime_seconds(proc),
         "ram": {"used": memory["MemTotal"] - memory["MemAvailable"], "total": memory["MemTotal"]},
         "disk": {"used": disk.used, "total": disk.total},
     }

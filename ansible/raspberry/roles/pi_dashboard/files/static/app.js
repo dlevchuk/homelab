@@ -344,7 +344,7 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     'speedtest': 'speedtest-tracker',
   };
   const iconKey = service?.icon ?? container?.name;
-  const configuredIcon = iconAliases[iconKey] ?? iconKey;
+  const configuredIcon = icons.has(iconKey) ? iconKey : iconAliases[iconKey];
   const iconName = icons.has(configuredIcon) ? configuredIcon : 'docker';
   const initial = document.createElement('span');
   initial.className = 'service-icon';
@@ -368,13 +368,14 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
   title.title = name;
   if (service?.href) {
     title.href = service.href;
+    title.target = "_blank";
+    title.rel = "noopener";
     row.classList.add('clickable');
     row.addEventListener('click', event => {
-      if (event.target.closest('a')) return;
+      if (event.target.closest('a, button')) return;
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
-      if (event.metaKey || event.ctrlKey) window.open(title.href, '_blank', 'noopener');
-      else title.click();
+      title.click();
     });
   }
   row.append(title);
@@ -386,7 +387,9 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     row.append(description);
   }
   const monitor = service?.href && service.siteMonitor !== false;
-  if (container && !monitor) {
+  const badges = document.createElement('div');
+  badges.className = 'service-badges';
+  if (container) {
     const status = document.createElement('span');
     const unhealthy = container.status.includes('(unhealthy)');
     const starting = container.status.includes('(health: starting)');
@@ -395,21 +398,43 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
       paused: 'Paused', restarting: 'Restarting', dead: 'Failed', missing: 'Missing',
     };
     status.className = 'service-state' + (container.state === 'running' && !unhealthy && !starting ? ' running' : '');
-    status.textContent = unhealthy ? 'Failed' : starting ? 'Starting' : labels[container.state] ?? container.state;
+    status.textContent = 'Docker · ' + (unhealthy ? 'Unhealthy' : starting ? 'Starting' : labels[container.state] ?? container.state);
     status.title = container.status;
-    row.append(status);
+    badges.append(status);
   }
   if (monitor) {
-    const label = document.createElement('span');
+    const label = document.createElement('button');
+    label.type = 'button';
     const stale = checksFailed || !check || Date.now() / 1000 - check.updated_at > 120;
-    label.className = 'service-check' + (stale ? ' stale' : check.available ? ' available' : '');
-    const result = check?.available ? 'Available · ' + check.latency_ms + ' ms' : 'Unavailable';
-    label.textContent = check ? result : 'Awaiting check';
-    if (stale && check) label.textContent = result + ' · ' + formatSampleTime(check.updated_at);
+    const causes = {
+      dns: 'DNS error', timeout: 'Timed out', tls: 'TLS error',
+      connection: 'Connection failed', protocol: 'Invalid response',
+      http: 'Unexpected status',
+    };
+    const retrying = check?.available && Boolean(check.failure);
+    label.className = 'service-check' + (stale ? ' stale' : retrying ? ' retrying' : check.available ? ' available' : '');
+    const failure = check?.failure === 'http'
+      ? String(check.status) + ' · ' + causes.http
+      : causes[check?.failure] ?? 'Unavailable';
+    const result = retrying ? failure + ' · Retrying'
+      : check?.available ? 'Available · ' + check.latency_ms + ' ms' : failure;
+    label.textContent = 'HTTP · ' + (check ? result : 'Awaiting check');
+    if (stale && check) label.textContent += ' · ' + formatSampleTime(check.updated_at);
     if (check) label.dataset.checkedAt = check.updated_at;
-    label.title = label.textContent + (check?.status ? ' · HTTP ' + check.status : '');
-    row.append(label);
+    label.title = label.textContent + (check?.status && check.failure !== 'http' ? ' · HTTP ' + check.status : '');
+    if (retrying) label.title += ' (' + check.failures + '/' + check.failure_threshold + ' failed checks)';
+    label.addEventListener('click', () => {
+      document.getElementById('http-details-title').textContent = name;
+      document.getElementById('http-details-content').textContent = [
+        label.title,
+        check ? 'Last check: ' + new Date(check.updated_at * 1000).toLocaleString() : '',
+        check?.unavailable_since ? 'Outage started: ' + new Date(check.unavailable_since * 1000).toLocaleString() : '',
+      ].filter(Boolean).join('\n');
+      document.getElementById('http-details').showModal();
+    });
+    badges.append(label);
   }
+  if (badges.childElementCount) row.append(badges);
   const usage = document.createElement('div');
   usage.className = 'service-usage';
   for (const [label, value] of [
@@ -429,27 +454,56 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
   return row;
 }
 
-function renderBookmarks(groups) {
-  const blocks = groups.flatMap(group => Object.entries(group).map(([title, entries]) => {
-    const block = document.createElement('div');
-    block.className = 'bookmark-group';
-    const heading = document.createElement('h3');
-    heading.textContent = title;
-    const list = document.createElement('ul');
-    for (const entry of entries ?? []) {
-      for (const [name, [bookmark]] of Object.entries(entry)) {
-        const item = document.createElement('li');
-        const link = document.createElement('a');
-        link.href = bookmark.href;
-        link.textContent = name;
-        item.append(link);
-        list.append(item);
+let bookmarksSignature;
+
+function renderBookmarks(groups, icons) {
+  const signature = JSON.stringify([groups, [...icons]]);
+  if (signature === bookmarksSignature) return;
+  bookmarksSignature = signature;
+  const root = document.getElementById('dashboard-bookmarks');
+  const expanded = new Map([...root.querySelectorAll('details')].map(group => [group.dataset.group, group.open]));
+  const pinned = document.createElement('ul');
+  pinned.className = 'bookmark-pinned';
+  pinned.setAttribute('aria-label', 'Pinned bookmarks');
+  const sections = [];
+
+  for (const group of groups) {
+    for (const [title, entries] of Object.entries(group)) {
+      const section = document.createElement('details');
+      section.className = 'bookmark-group';
+      section.dataset.group = title;
+      section.open = expanded.get(title) ?? sections.length === 0;
+      const heading = document.createElement('summary');
+      heading.textContent = title;
+      const list = document.createElement('ul');
+
+      for (const entry of entries ?? []) {
+        for (const [name, [bookmark]] of Object.entries(entry)) {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = bookmark.href;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          if (bookmark.pinned && icons.has(bookmark.icon)) {
+            const icon = document.createElement('img');
+            icon.src = '/icons/' + encodeURIComponent(bookmark.icon) + '.png';
+            icon.alt = '';
+            icon.width = icon.height = 14;
+            link.append(icon);
+          }
+          link.append(name);
+          item.append(link);
+          (bookmark.pinned ? pinned : list).append(item);
+        }
+      }
+      if (list.childElementCount) {
+        section.append(heading, list);
+        sections.push(section);
       }
     }
-    block.append(heading, list);
-    return block;
-  }));
-  document.getElementById('dashboard-bookmarks').replaceChildren(...blocks);
+  }
+
+  root.replaceChildren(...(pinned.childElementCount ? [pinned] : []), ...sections);
 }
 
 function formatSampleTime(seconds) {
@@ -459,7 +513,7 @@ function formatSampleTime(seconds) {
 function renderHostHistory(history) {
   const now = Date.now() / 1000;
   const peaks = [];
-  for (const [key, index] of [['cpu', 1], ['ram', 2]]) {
+  for (const [key, index, unit] of [['cpu', 1, '%'], ['ram', 2, '%'], ['temp', 3, ' °C']]) {
     const chart = document.getElementById('host-' + key + '-history');
     const buckets = new Map();
     for (const sample of history) {
@@ -472,14 +526,14 @@ function renderHostHistory(history) {
       const bar = document.createElement('span');
       bar.style.gridColumn = column;
       bar.style.height = Math.min(100, Math.max(0, sample[index])) + '%';
-      bar.title = formatSampleTime(sample[0]) + ' · ' + sample[index] + '%';
+      bar.title = formatSampleTime(sample[0]) + ' · ' + sample[index] + unit;
       return bar;
     });
     const peak = bars.length ? Math.max(...[...buckets.values()].map(sample => sample[index])) : null;
-    if (peak !== null) peaks.push(key.toUpperCase() + ' ' + peak + '%');
+    if (peak !== null) peaks.push(key.toUpperCase() + ' ' + peak + unit);
     chart.replaceChildren(...bars);
     chart.setAttribute('aria-label', key.toUpperCase() + ' over the last hour' +
-      (peak !== null ? ' · peak ' + peak + '%' : ' · no data yet'));
+      (peak !== null ? ' · peak ' + peak + unit : ' · no data yet'));
   }
   const peakLabel = document.getElementById('host-history-peaks');
   peakLabel.hidden = !peaks.length;
@@ -507,6 +561,15 @@ async function updateHostResources() {
     ? 'Stale data · ' + formatSampleTime(lastHostUpdate) : 'Host metrics unavailable';
   if (Array.isArray(sample?.history)) renderHostHistory(sample.history);
   if (!data) return;
+  document.getElementById('host-cpu-temp').textContent = data.cpu_temp == null ? 'Unavailable' : data.cpu_temp + ' °C';
+  const throttled = document.getElementById('host-throttled');
+  const flags = Number.parseInt(data.throttled, 16);
+  const conditions = ['Undervoltage', 'Frequency capped', 'Throttled', 'Temperature limit'];
+  const active = conditions.filter((_, bit) => flags & (1 << bit));
+  const previous = conditions.filter((_, bit) => flags & (1 << (bit + 16)));
+  throttled.textContent = !Number.isFinite(flags) ? 'Unavailable' : active.length ? active.join(', ') :
+    previous.length ? 'Past event · ' + previous.join(', ') : 'No';
+  throttled.title = Number.isFinite(flags) ? data.throttled + (previous.length ? ' · Since boot: ' + previous.join(', ') : '') : '';
   const uptime = data?.uptime_seconds;
   const minutes = Math.floor(uptime / 60);
   const days = Math.floor(minutes / 1440);
@@ -571,10 +634,12 @@ function updateAvailabilitySummary(links, checks) {
   const now = Date.now() / 1000;
   const fresh = [...links].filter(([href]) => checks?.[href] && now - checks[href].updated_at <= 120);
   const unavailable = fresh.filter(([href]) => !checks[href].available);
-  const available = fresh.length - unavailable.length;
+  const retrying = fresh.filter(([href]) => checks[href].available && checks[href].failure).length;
+  const available = fresh.length - unavailable.length - retrying;
   const unknown = links.size - fresh.length;
   const text = fresh.length
-    ? 'Available ' + available + ' of ' + links.size + (unknown ? ' · No recent data — ' + unknown : '')
+    ? 'Available ' + available + ' of ' + links.size + (retrying ? ' · Retrying — ' + retrying : '') +
+      (unknown ? ' · No recent data — ' + unknown : '')
     : 'No recent availability data';
   summary.closest('.availability-overview').classList.toggle('stale', !fresh.length);
   if (summary.textContent !== text) summary.textContent = text;
@@ -624,12 +689,12 @@ async function updateServices() {
   try {
     const response = await fetch('/api/services', {signal: AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error(response.status);
-    const {groups, containers, bookmarks, icons, checks, incidents, container_sample, discover_containers, hidden_containers, host_monitoring} = await response.json();
+    const {groups, containers, bookmarks, icons, checks, incidents, container_sample, discover_containers, hidden_containers, docker_monitoring} = await response.json();
     if (containers !== null) lastContainers = containers;
     if (container_sample?.updated_at) lastContainerUpdate = container_sample.updated_at;
     if (checks !== null) lastChecks = checks;
     const availableIcons = new Set(icons);
-    renderBookmarks(bookmarks);
+    renderBookmarks(bookmarks, availableIcons);
     const byName = new Map((lastContainers ?? []).map(container => [container.name, container]));
     const listedContainers = new Set();
     serviceLinks = new Map();
@@ -644,7 +709,7 @@ async function updateServices() {
             if (container) listedContainers.add(container.name);
             const missing = containers !== null && service.container && !container;
             rows.push(serviceRow(title, service, missing ? {state: 'missing', status: 'Container missing'} : container,
-                                 availableIcons, lastChecks?.[service.href], checks === null, host_monitoring));
+                                 availableIcons, lastChecks?.[service.href], checks === null, docker_monitoring));
           }
         }
         rowsByGroup.set(name, rows);
@@ -661,7 +726,7 @@ async function updateServices() {
     renderServiceGroups(rowsByGroup);
     updateAvailabilitySummary(serviceLinks, checks);
     renderIncidentJournal(serviceLinks, incidents);
-    showServiceFreshness(status, host_monitoring && (containers === null || !container_sample?.updated_at ||
+    showServiceFreshness(status, docker_monitoring && (containers === null || !container_sample?.updated_at ||
       container_sample.stale || Date.now() / 1000 - container_sample.updated_at > 60));
   } catch {
     updateAvailabilitySummary(serviceLinks, null);
@@ -679,6 +744,107 @@ async function updateServices() {
   }
 }
 
+async function dashboardJSON(path) {
+  const response = await fetch(path, {cache: 'no-store'});
+  if (!response.ok) throw new Error('Request failed');
+  return response.json();
+}
+
+const historyPeriod = document.getElementById('history-period');
+let historyRequest = 0;
+
+async function updateAvailabilityHistory() {
+  const request = ++historyRequest;
+  const output = document.getElementById('history-results');
+  output.textContent = 'Loading…';
+  try {
+    const data = await dashboardJSON('/api/history/' + historyPeriod.value);
+    if (request !== historyRequest) return;
+    if (!data.enabled) {
+      output.textContent = 'Persistent history is disabled.';
+      return;
+    }
+    const services = new Map([...serviceLinks].map(([href, title]) => [href, {title, hours: new Map()}]));
+    for (const [href, hour, checks, up, latency, count] of data.hours ?? []) {
+      services.get(href)?.hours.set(hour, {checks, up, latency, count});
+    }
+    const incidents = new Map((data.incidents ?? []).map(([href, count, seconds]) => [href, {count, seconds}]));
+    const first = Math.floor(data.start / 3600);
+    const last = Math.floor(data.end / 3600);
+    const list = document.createElement('ul');
+    for (const [href, {title, hours}] of services) {
+      const totals = {checks: 0, up: 0};
+      const bars = document.createElement('div');
+      bars.className = 'latency-bars';
+      bars.setAttribute('role', 'img');
+      for (let hour = first; hour <= last; hour++) {
+        const sample = hours.get(hour);
+        totals.checks += sample?.checks ?? 0;
+        totals.up += sample?.up ?? 0;
+        const bar = document.createElement('span');
+        const latency = sample?.count ? Math.round(sample.latency / sample.count) : null;
+        if (latency !== null) {
+          bar.style.height = Math.max(8, Math.min(100, 100 * latency / 500)) + '%';
+          bar.className = 'latency-measured';
+        }
+        bar.title = new Date(hour * 3600000).toLocaleString() + ' · ' +
+          (latency !== null ? latency + ' ms' : sample ? 'No HTTP response' : 'No data');
+        bars.append(bar);
+      }
+      const item = document.createElement('li');
+      const outage = incidents.get(href) ?? {count: 0, seconds: 0};
+      const availability = totals.checks ? (100 * totals.up / totals.checks).toFixed(2) + '%' : 'No samples';
+      item.textContent = title + ' · ' + availability + ' · ' + outage.count + ' outages · ' +
+        Math.round(outage.seconds / 60) + ' min · ' + hours.size + '/' + (last - first + 1) + ' h sampled';
+      bars.setAttribute('aria-label', title + ' hourly HTTP latency; ' + hours.size + ' hours sampled');
+      item.append(bars);
+      list.append(item);
+    }
+    const legend = document.createElement('p');
+    legend.textContent = 'Availability is based on recorded checks. Blue bars show average hourly HTTP latency (scale: 0–500 ms).';
+    output.replaceChildren(...(list.childElementCount ? [legend, list] : ['No monitored services yet.']));
+  } catch {
+    if (request === historyRequest) output.textContent = 'History unavailable.';
+  }
+}
+
+const historySection = document.getElementById('service-history');
+historySection.addEventListener('toggle', () => {
+  if (historySection.open) updateAvailabilityHistory();
+});
+historyPeriod.addEventListener('change', updateAvailabilityHistory);
+
+async function updateDiagnostics() {
+  const output = document.getElementById('diagnostics-results');
+  const refresh = document.getElementById('diagnostics-refresh');
+  refresh.disabled = true;
+  try {
+    const data = await dashboardJSON('/api/diagnostics');
+    const list = document.createElement('dl');
+    const rows = [
+      ['Configuration', data.configuration], ['SQLite', data.storage],
+      ['Docker metrics', data.docker], ['Custom icons', data.custom_icons],
+    ];
+    for (const [href, probe] of Object.entries(data.probes)) {
+      const result = probe.failure || (probe.status ? 'HTTP ' + probe.status : 'Waiting for check');
+      rows.push([href, (probe.stale ? 'Stale · ' : '') + result]);
+    }
+    for (const [name, value] of rows) {
+      const term = document.createElement('dt');
+      term.textContent = name;
+      const detail = document.createElement('dd');
+      detail.textContent = value;
+      list.append(term, detail);
+    }
+    output.replaceChildren(list);
+  } catch {
+    output.textContent = 'Diagnostics unavailable.';
+  } finally {
+    refresh.disabled = false;
+  }
+}
+document.getElementById('diagnostics-refresh').addEventListener('click', updateDiagnostics);
+
 const nav = document.querySelector('.dashboard-nav');
 const servicesPage = document.getElementById('services-page');
 const hardwarePage = document.querySelector('.main-grid');
@@ -687,15 +853,19 @@ let pinsRendered = false;
 
 function showPage() {
   const sensors = location.pathname === '/sensors' || location.pathname === '/sensors/';
-  servicesPage.hidden = sensors;
+  const diagnostics = location.pathname === '/diagnostics';
+  document.getElementById('diagnostics-page').hidden = !diagnostics;
+  servicesPage.hidden = sensors || diagnostics;
   hardwarePage.hidden = !sensors;
   document.getElementById('connection-status').hidden = !sensors;
   for (const link of nav.querySelectorAll('a')) {
-    if ((link.pathname === '/sensors') === sensors) link.setAttribute('aria-current', 'page');
+    if (link.pathname === (sensors ? '/sensors' : diagnostics ? '/diagnostics' : '/')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   pageTimers.forEach(timer => clearInterval(timer));
-  if (sensors) {
+  if (diagnostics) {
+    updateDiagnostics();
+  } else if (sensors) {
     if (!pinsRendered) {
       renderPinout();
       pinsRendered = true;

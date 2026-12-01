@@ -17,14 +17,19 @@ import sys
 import time
 import json
 import socket
+import sqlite3
 import signal
 import http.client
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from dashboard_config import read_config
-from service_checks import check_targets, stamp_checks
+from docker_metrics import LIST, STATS, docker_request, usage_stats
+from pi5_host_metrics import read_cpu_temp, read_cpu_times, read_host_usage
+import pi5_dashboard_history as history
+from service_checks import check_targets, configured_targets, stamp_checks
 
+BIND = os.environ.get("DASHBOARD_BIND", "0.0.0.0")
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
 
 CONFIG_FILE = os.environ.get("DASHBOARD_CONFIG", Path(__file__).with_name("dashboard.example.json"))
@@ -32,24 +37,101 @@ CONFIG, SERVICES, BOOKMARKS = read_config(CONFIG_FILE)
 TITLE = CONFIG.get("title", "Raspberry Pi")
 PI5_HARDWARE = os.environ.get("DASHBOARD_PI5_HARDWARE", "0") == "1"
 HOST_SOCKET = os.environ.get("DASHBOARD_HOST_SOCKET")
+METRICS_DIR = os.environ.get("DASHBOARD_METRICS_DIR")
+DOCKER_SOCKET = os.environ.get("DASHBOARD_DOCKER_METRICS_SOCKET")
+HOST_MONITORING = bool(HOST_SOCKET or METRICS_DIR)
+DOCKER_MONITORING = bool(HOST_SOCKET or DOCKER_SOCKET)
 SENSORS = CONFIG.get("sensors", False) and PI5_HARDWARE
 FAVICON = CONFIG.get("favicon", "raspberry-pi")
 DOCKER = CONFIG.get("docker", {})
+HISTORY_ENABLED = bool(os.environ.get("DASHBOARD_STATE_DIR"))
 
-SERVICE_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
+BUILTIN_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
+CUSTOM_ICONS = Path(os.environ.get("DASHBOARD_ICONS_DIR", "/etc/dashboard/icons"))
+USER_ICONS = {
+    path.stem: path for path in CUSTOM_ICONS.glob("*.png")
+    if not path.is_symlink() and path.is_file()
+}
+SERVICE_ICONS = {**BUILTIN_ICONS, **USER_ICONS}
 
 
-standalone_checks = {}
+service_checks = {}
+host_resources = {"resources": None, "stale": True}
+docker_sample = {"containers": None, "stale": True}
 
 
-def refresh_standalone_checks():
-    global standalone_checks
+def record_service_sample(results, previous, checked_at):
+    checks = stamp_checks(results, previous, int(checked_at))
+    if HISTORY_ENABLED:
+        try:
+            history.record_checks(checks, int(checked_at))
+        except sqlite3.Error as error:
+            print(f"Service incident history unavailable: {error}", flush=True)
+    return checks
+
+
+def refresh_service_checks(previous):
+    global service_checks
     with ThreadPoolExecutor(max_workers=4) as pool:
         while True:
             results = check_targets(SERVICES, pool)
-            started = {href: check["unavailable_since"] for href, check in standalone_checks.items()}
-            standalone_checks = stamp_checks(results, started, int(time.time()))
+            service_checks = previous = record_service_sample(results, previous, time.time())
             time.sleep(45)
+
+
+def refresh_host_resources():
+    global host_resources
+    last_resource = previous_cpu = None
+    while True:
+        try:
+            if METRICS_DIR:
+                proc = Path(METRICS_DIR)
+                counters = read_cpu_times(proc)
+                usage = read_host_usage(previous_cpu or counters, counters, proc, proc / "disk")
+                previous_cpu = counters
+                host_resources = {"resources": {**usage, "updated_at": int(time.time()), "cpu_temp": read_cpu_temp()}, "stale": False}
+            else:
+                host_resources = host_request("GET", "/resources")
+            sample = host_resources["resources"]
+            if HISTORY_ENABLED and sample and not host_resources["stale"] and sample["updated_at"] != last_resource:
+                ram = sample["ram"]
+                temperature = {"cpu_temp": sample["cpu_temp"]} if "cpu_temp" in sample else {}
+                history.record_resources(sample["updated_at"], sample["cpu_percent"],
+                                         round(100 * ram["used"] / ram["total"], 1), **temperature)
+                last_resource = sample["updated_at"]
+        except sqlite3.Error as error:
+            print(f"Host sample history unavailable: {error}", flush=True)
+        except (OSError, ValueError, KeyError, IndexError, ZeroDivisionError, http.client.HTTPException):
+            host_resources = {**host_resources, "stale": True}
+        time.sleep(15 if METRICS_DIR else 5)
+
+
+def refresh_docker_metrics():
+    global docker_sample
+    previous_cpu = {}
+
+    def get_usage(container_id):
+        try:
+            reply = docker_request(DOCKER_SOCKET, STATS.format(id=container_id))
+            return container_id, usage_stats(reply, previous_cpu.get(container_id))
+        except (OSError, ValueError, TypeError, http.client.HTTPException):
+            return container_id, ({}, previous_cpu.get(container_id))
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        while True:
+            try:
+                rows = docker_request(DOCKER_SOCKET, LIST)
+                readings = dict(pool.map(get_usage, [row["Id"] for row in rows if row["State"] == "running"]))
+                previous_cpu = {key: sample[1] for key, sample in readings.items()}
+                containers = [
+                    {"name": row["Names"][0].lstrip("/"), "state": row["State"], "status": row["Status"],
+                     **readings.get(row["Id"], ({}, None))[0]}
+                    for row in rows if row["Names"]
+                ]
+                docker_sample = {"containers": containers, "updated_at": int(time.time()), "stale": False}
+            except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                docker_sample = {**docker_sample, "stale": True}
+            time.sleep(15)
 
 
 def host_request(method, path, payload=None):
@@ -377,15 +459,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if not SENSORS and parsed.path in ("/sensors", "/sensors/"):
             self.send_error(404)
             return
-        if parsed.path in ("/", "/index.html", "/sensors", "/sensors/"):
+        if parsed.path in ("/", "/index.html", "/sensors", "/sensors/", "/diagnostics"):
             sensors = parsed.path.startswith("/sensors")
             current = 'aria-current="page"'
             page = (HTML_TEMPLATE
                     .replace("__DASHBOARD_TITLE__", escape(TITLE))
                     .replace("__PINOUT_CSS__", '<link rel="stylesheet" href="/static/pinout.css">' if SENSORS else "")
                     .replace("__PINOUT_JS__", '<script src="/static/pinout.js"></script>' if SENSORS else "")
-                    .replace("__HOST_WIDGETS_HIDDEN__", "" if HOST_SOCKET else "hidden")
-                    .replace("__HOST_MONITORING__", "1" if HOST_SOCKET else "0")
+                    .replace("__HOST_WIDGETS_HIDDEN__", "" if HOST_MONITORING else "hidden")
+                    .replace("__INCIDENTS_HIDDEN__", "" if HISTORY_ENABLED else "hidden")
+                    .replace("__HOST_MONITORING__", "1" if HOST_MONITORING else "0")
                     .replace("__SENSORS_NAV__", '<a href="/sensors" __HARDWARE_CURRENT__>Sensors & Pins</a>' if SENSORS else "")
                     .replace("__SERVICES_HIDDEN__", "hidden" if sensors else "")
                     .replace("__HARDWARE_HIDDEN__", "" if sensors else "hidden")
@@ -416,7 +499,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
         elif parsed.path.startswith("/icons/") or parsed.path in ("/favicon-pi5-v2.png", "/favicon-pi5-v3.ico", "/favicon.ico", "/favicon.png"):
             if parsed.path.startswith("/icons/"):
-                icon = SERVICE_ICONS.get(parsed.path.removeprefix("/icons/").removesuffix(".png"))
+                icon = SERVICE_ICONS.get(unquote(parsed.path.removeprefix("/icons/")).removesuffix(".png"))
             elif parsed.path.startswith("/favicon-pi5-"):
                 icon = Path(__file__).with_name(parsed.path[1:])
             else:
@@ -427,7 +510,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if icon is None:
                 self.send_error(404)
                 return
-            content = icon.read_bytes()
+            try:
+                content = icon.read_bytes()
+            except OSError:
+                self.send_error(404)
+                return
             self.send_response(200)
             self.send_header("Content-Type", "image/x-icon" if icon.suffix == ".ico" else "image/png")
             self.send_header("Content-Length", str(len(content)))
@@ -443,27 +530,74 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"ok": False}, 503)
             else:
                 self._json({"ok": True})
-        elif parsed.path == "/api/services":
+        elif parsed.path in ("/api/history/7", "/api/history/30"):
+            if not HISTORY_ENABLED:
+                self._json({"enabled": False})
+                return
             try:
-                container_sample = host_request("GET", "/containers")
-            except (OSError, ValueError, http.client.HTTPException):
-                container_sample = {"containers": None}
-            if HOST_SOCKET:
-                try:
-                    availability = host_request("GET", "/checks")
-                except (OSError, ValueError, http.client.HTTPException):
-                    availability = {"checks": None, "incidents": None}
+                data = history.service_history(int(time.time()), int(parsed.path.rsplit("/", 1)[1]))
+            except sqlite3.Error:
+                self._json({"error": "History unavailable"}, 503)
             else:
-                availability = {"checks": standalone_checks, "incidents": None}
+                self._json({"enabled": True, **data})
+        elif parsed.path == "/api/diagnostics":
+            storage = "Disabled"
+            if HISTORY_ENABLED:
+                try:
+                    history.writable()
+                    storage = "Writable"
+                except sqlite3.Error:
+                    storage = "Write check failed"
+            docker = "Disabled"
+            if DOCKER_MONITORING:
+                try:
+                    if DOCKER_SOCKET:
+                        docker_request(DOCKER_SOCKET, LIST)
+                    elif host_request("GET", "/containers").get("containers") is None:
+                        raise ValueError("Container data unavailable")
+                    docker = "Connected"
+                except (OSError, ValueError, http.client.HTTPException):
+                    docker = "Unavailable"
+            now = int(time.time())
+            checks = service_checks
+            self._json({
+                "configuration": "Loaded",
+                "storage": storage,
+                "docker": docker,
+                "probes": {href: {
+                    "status": checks.get(href, {}).get("status"),
+                    "failure": checks.get(href, {}).get("failure"),
+                    "stale": href in checks and now - checks[href]["updated_at"] > 120,
+                } for href in configured_targets(SERVICES)},
+                "custom_icons": len(USER_ICONS),
+            })
+        elif parsed.path == "/api/services":
+            if DOCKER_SOCKET:
+                container_sample = dict(docker_sample)
+            else:
+                try:
+                    container_sample = host_request("GET", "/containers")
+                except (OSError, ValueError, http.client.HTTPException):
+                    container_sample = {"containers": None}
+            try:
+                incidents = history.recent_incidents(int(time.time())) if HISTORY_ENABLED else None
+            except sqlite3.Error:
+                incidents = None
+            availability = {"checks": service_checks, "incidents": incidents}
             self._json({"groups": SERVICES, "containers": container_sample.pop("containers"),
                         "container_sample": container_sample, **availability,
                         "bookmarks": BOOKMARKS, "icons": sorted(SERVICE_ICONS),
-                        "discover_containers": bool(HOST_SOCKET) and DOCKER.get("discover", True),
-                        "hidden_containers": DOCKER.get("hiddenContainers", []), "host_monitoring": bool(HOST_SOCKET)})
+                        "discover_containers": DOCKER_MONITORING and DOCKER.get("discover", True),
+                        "hidden_containers": DOCKER.get("hiddenContainers", []),
+                        "host_monitoring": HOST_MONITORING, "docker_monitoring": DOCKER_MONITORING})
         elif parsed.path == "/api/resources":
-            try:
-                self._json(host_request("GET", "/resources"))
-            except (OSError, ValueError, http.client.HTTPException):
+            if HOST_MONITORING:
+                try:
+                    samples = history.recent_resources(int(time.time()), include_temperature=True) if HISTORY_ENABLED else None
+                except sqlite3.Error:
+                    samples = None
+                self._json({**host_resources, "history": samples})
+            else:
                 self._json({"resources": None}, 503)
         elif parsed.path == "/api/leds/state":
             with led_lock:
@@ -588,12 +722,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
         pass
 
 def main():
+    previous = {}
+    if HISTORY_ENABLED:
+        try:
+            history.initialize()
+            previous = history.open_checks()
+        except sqlite3.Error as error:
+            raise SystemExit(f"Cannot open dashboard history at {history.DB_PATH}: {error}") from error
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), DashboardHandler)
-    print(f"[Dashboard] Starting {TITLE} Dashboard on http://0.0.0.0:{PORT}")
+    server = ThreadingHTTPServer((BIND, PORT), DashboardHandler)
+    print(f"[Dashboard] Starting {TITLE} Dashboard on http://{BIND}:{PORT}")
     try:
-        if not HOST_SOCKET:
-            threading.Thread(target=refresh_standalone_checks, daemon=True, name="service-checks").start()
+        threading.Thread(target=refresh_service_checks, args=(previous,), daemon=True, name="service-checks").start()
+        if HOST_MONITORING:
+            threading.Thread(target=refresh_host_resources, daemon=True, name="host-resources").start()
+        if DOCKER_SOCKET:
+            threading.Thread(target=refresh_docker_metrics, daemon=True, name="docker-metrics").start()
         if PI5_HARDWARE:
             init_hardware()
             try:

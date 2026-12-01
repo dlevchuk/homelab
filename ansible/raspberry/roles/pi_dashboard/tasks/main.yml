@@ -5,6 +5,7 @@
       - pi_dashboard_instance is match('^[a-z0-9][a-z0-9-]*$')
       - pi_dashboard_port | int > 0
       - pi_dashboard_port | int < 65536
+      - pi_dashboard_network_mode in ['bridge', 'host']
       - not (pi_dashboard_sensors | bool) or (pi_dashboard_pi5_hardware | bool)
     fail_msg: Use a valid instance name and port. Sensors & Pins requires the Pi 5 hardware profile.
 
@@ -63,6 +64,11 @@
     - Dockerfile
     - pi5_dashboard.py
     - dashboard_config.py
+    - pi5_host_metrics.py
+    - docker_metrics.py
+    - docker_metrics_proxy.py
+    - dashboard.schema.json
+    - pi5_dashboard_history.py
     - service_checks.py
     - dashboard.example.json
     - favicon-pi5-v2.png
@@ -102,14 +108,13 @@
     dest: /opt/{{ pi_dashboard_instance }}/config/dashboard.json
     mode: "0644"
   register: dashboard_config
-  notify: Restart dashboard host helper
 
 - name: Copy host helper sources
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "/opt/{{ pi_dashboard_instance }}-host/{{ item }}"
     mode: "0644"
-  loop: [dashboard_config.py, service_checks.py, pi5_host_helper.py, pi5_host_metrics.py, pi5_dashboard_history.py]
+  loop: [pi5_host_helper.py, pi5_host_metrics.py]
   notify: Restart dashboard host helper
 
 - name: Deploy host helper service
@@ -149,9 +154,6 @@
     daemon_reload: true
     enabled: true
     state: started
-
-- name: Apply pending dashboard service changes
-  ansible.builtin.meta: flush_handlers
 
 - name: Ensure the BuildKit CLI plugin is installed
   ansible.builtin.apt:
@@ -230,6 +232,63 @@
     - pi_dashboard_pi5_hardware | bool
     - "'pi5-dashboard.service' in ansible_facts.services"
 
+- name: Create persistent dashboard state directory
+  ansible.builtin.file:
+    path: "{{ pi_dashboard_state_dir }}"
+    state: directory
+    owner: "{{ ansible_user | default('pi') }}"
+    group: "{{ ansible_facts.getent_passwd[ansible_user | default('pi')][2] }}"
+    mode: "0750"
+
+- name: Apply pending dashboard service changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Confirm the host helper serves telemetry without writing history
+  ansible.builtin.uri:
+    url: http://localhost/resources
+    unix_socket: "/run/{{ pi_dashboard_instance }}-host/api.sock"
+  register: dashboard_helper
+  until: dashboard_helper.status == 200 and 'resources' in dashboard_helper.json and 'history' not in dashboard_helper.json
+  retries: 6
+  delay: 2
+  when: not ansible_check_mode
+
+- name: Import existing history into the container state directory once
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - |
+        import os
+        import sqlite3
+        import sys
+        from contextlib import closing
+        from pathlib import Path
+        from tempfile import NamedTemporaryFile
+
+        source, destination = map(Path, sys.argv[1:3])
+        if not source.is_file():
+            sys.exit(0)
+        with NamedTemporaryFile(dir=destination.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+        try:
+            with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True)) as old:
+                with closing(sqlite3.connect(temporary)) as new:
+                    old.backup(new)
+            os.chown(temporary, int(sys.argv[3]), int(sys.argv[4]))
+            os.link(temporary, destination)
+            print('imported')
+        finally:
+            temporary.unlink(missing_ok=True)
+      - "/var/lib/{{ pi_dashboard_instance }}-host/monitoring.sqlite3"
+      - "{{ pi_dashboard_state_dir }}/monitoring.sqlite3"
+      - "{{ ansible_facts.getent_passwd[ansible_user | default('pi')][1] }}"
+      - "{{ ansible_facts.getent_passwd[ansible_user | default('pi')][2] }}"
+    creates: "{{ pi_dashboard_state_dir }}/monitoring.sqlite3"
+  register: dashboard_history_import
+  changed_when: "'imported' in dashboard_history_import.stdout_lines"
+  when: not ansible_check_mode
+
 - name: Run dashboard container
   community.docker.docker_container:
     name: "{{ pi_dashboard_instance }}"
@@ -251,13 +310,17 @@
     volumes:
       - /run/{{ pi_dashboard_instance }}-host:/run/dashboard-host:ro
       - /opt/{{ pi_dashboard_instance }}/config:/etc/dashboard:ro
+      - "{{ pi_dashboard_state_dir }}:/app/state"
     env:
       TZ: Europe/Kyiv
       DASHBOARD_HOST_SOCKET: /run/dashboard-host/api.sock
       DASHBOARD_CONFIG: /etc/dashboard/dashboard.json
+      DASHBOARD_STATE_DIR: /app/state
+      DASHBOARD_BIND: "{{ pi_dashboard_bind if pi_dashboard_network_mode == 'host' else '0.0.0.0' }}"
+      DASHBOARD_PORT: "{{ (pi_dashboard_port if pi_dashboard_network_mode == 'host' else 8080) | string }}"
       DASHBOARD_PI5_HARDWARE: "{{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}"
-    published_ports:
-      - "{{ pi_dashboard_bind }}:{{ pi_dashboard_port }}:8080"
+    network_mode: "{{ pi_dashboard_network_mode }}"
+    published_ports: "{{ [] if pi_dashboard_network_mode == 'host' else [pi_dashboard_bind ~ ':' ~ pi_dashboard_port ~ ':8080'] }}"
     log_driver: json-file
     log_options:
       max-size: 10m

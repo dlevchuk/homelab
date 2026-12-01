@@ -132,9 +132,61 @@ jobs:
           assert not checks["http://127.0.0.1:1"]["available"], checks
           assert "http://127.0.0.1:2" not in checks, checks
           PY
+      - name: Test optional container and host metrics
+        run: |
+          set -euo pipefail
+          source=ansible/raspberry/roles/pi_dashboard/files
+          folder="$RUNNER_TEMP/metrics"
+          mkdir "$folder"
+          cp "$source/compose.release.yaml" "$source/compose.metrics.yaml" "$folder/"
+          cp "$source/dashboard.example.json" "$folder/dashboard.json"
+          cd "$folder"
+          export DASHBOARD_IMAGE=pi-dashboard:test DASHBOARD_PORT=18081 COMPOSE_FILE=compose.release.yaml:compose.metrics.yaml
+          trap 'docker compose logs; docker compose down --volumes' EXIT
+          docker compose up -d --wait --wait-timeout 70
+          python3 - <<'PY'
+          import json
+          import time
+          from urllib.request import urlopen
+
+          def read(path):
+              with urlopen("http://127.0.0.1:18081" + path, timeout=5) as response:
+                  return json.load(response)
+
+          for attempt in range(25):
+              services, host = read("/api/services"), read("/api/resources")
+              containers = services["containers"] or []
+              if host["history"] and any("cpu" in container for container in containers):
+                  break
+              time.sleep(2)
+          assert host["resources"]["ram"]["total"] and host["history"], host
+          assert services["discover_containers"] and any("cpu" in container for container in containers), containers
+          PY
+          docker compose exec -T dashboard python3 - <<'PY'
+          from docker_metrics import UnixHTTPConnection
+
+          for method, path in [("GET", "/info"), ("GET", "/containers/json?all=1&filter=x"), ("POST", "/containers/create")]:
+              connection = UnixHTTPConnection("/run/docker-metrics/api.sock")
+              try:
+                  connection.request(method, path)
+                  assert connection.getresponse().status in (404, 501)
+              finally:
+                  connection.close()
+          PY
       - name: Check the standalone release bundle
         if: matrix.arch == 'amd64'
-        run: bash scripts/ci/dashboard-release-bundle.sh v0.0.0 "$RUNNER_TEMP/dashboard-bundle-check"
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/dashboard-bundle-check"
+          bash scripts/ci/dashboard-release-bundle.sh v0.0.0 "$folder"
+          unzip -q "$folder/pi-dashboard-starter-v0.0.0.zip" -d "$folder"
+          validator="$PWD/ansible/raspberry/roles/pi_dashboard/files/dashboard_config.py"
+          cd "$folder/pi-dashboard-starter-v0.0.0"
+          python3 "$validator" dashboard.json
+          python3 "$validator" examples.json
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.metrics.yaml config --quiet
+          DASHBOARD_SERVICE_NETWORK=test-network docker compose -f compose.yaml -f compose.network.yaml config --quiet
       - name: Save tested image
         if: github.event_name != 'pull_request'
         env:
@@ -171,7 +223,9 @@ jobs:
       - name: Build the release ZIP and checksum
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
-        run: bash scripts/ci/dashboard-release-bundle.sh "$VERSION" "$RUNNER_TEMP/dashboard-release"
+        run: |
+          bash scripts/ci/dashboard-release-bundle.sh "$VERSION" "$RUNNER_TEMP/dashboard-release" \
+            "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pi-dashboard:$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: dashboard-*
@@ -206,10 +260,8 @@ jobs:
           export DASHBOARD_IMAGE="$image@$digest" DASHBOARD_PORT=18080
           export DOCKER_CONFIG="$(mktemp -d)"
           folder="$RUNNER_TEMP/dashboard-release"
-          unzip -q "$folder/pi-dashboard-$VERSION.zip" -d "$folder"
-          cd "$folder/pi-dashboard-$VERSION"
-          cp dashboard.example.json dashboard.json
-          export COMPOSE_FILE=compose.release.yaml
+          unzip -q "$folder/pi-dashboard-starter-$VERSION.zip" -d "$folder"
+          cd "$folder/pi-dashboard-starter-$VERSION"
           trap 'docker compose down' EXIT
           docker compose pull
           docker compose up -d --wait --wait-timeout 60
@@ -233,13 +285,15 @@ jobs:
 
           Verified image digest: \`$DIGEST\`.
 
-          Download \`pi-dashboard-$VERSION.zip\`, unzip it, and copy \`dashboard.example.json\` to \`dashboard.json\`. Run from the extracted directory:
+          For a ready-to-run installation, extract \`pi-dashboard-starter-$VERSION.zip\` and run \`docker compose up -d\`. Open http://localhost:8080 and edit \`dashboard.json\` with your services. The starter includes examples for the same Pi, a shared Docker network, and another device.
+
+          To launch the exact verified image from the starter directory:
 
           \`\`\`sh
-          DASHBOARD_IMAGE=$image@$DIGEST docker compose -f compose.release.yaml up -d
+          DASHBOARD_IMAGE=$image@$DIGEST docker compose up -d
           \`\`\`
 
-          Open http://localhost:8080. To build from the included sources, run \`docker compose up -d --build\`. Verify the ZIP using \`SHA256SUMS.txt\`.
+          For a local source build, use \`pi-dashboard-$VERSION.zip\`. Verify either ZIP using \`SHA256SUMS.txt\`.
 
           See the [dashboard guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/docs/pi-dashboard.md).
           EOF
@@ -251,7 +305,7 @@ jobs:
             fi
             git log --no-merges -20 --format='- %s (%h)' "${previous:+$previous..}HEAD"
           } >> "$folder/notes.md"
-          assets=("$folder/pi-dashboard-$VERSION.zip" "$folder/SHA256SUMS.txt")
+          assets=("$folder/pi-dashboard-$VERSION.zip" "$folder/pi-dashboard-starter-$VERSION.zip" "$folder/SHA256SUMS.txt")
           if [[ "$DRAFT" == true ]]; then
             gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --notes-file "$folder/notes.md"

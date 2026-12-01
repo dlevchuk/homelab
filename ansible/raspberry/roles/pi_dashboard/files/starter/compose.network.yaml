@@ -1,0 +1,10 @@
+services:
+  dashboard:
+    networks:
+      - default
+      - monitored-services
+
+networks:
+  monitored-services:
+    external: true
+    name: ${DASHBOARD_SERVICE_NETWORK:?Set DASHBOARD_SERVICE_NETWORK to an existing Docker network}

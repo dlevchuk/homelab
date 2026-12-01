@@ -12,9 +12,9 @@ The `pi_dashboard` Ansible role deploys the same service dashboard on Pi 4 and P
 
 ## Services and bookmarks
 
-Service cards link to their web interfaces and show local container state, CPU, memory and cumulative RX/TX where available. Unlisted containers can be discovered automatically. Linked cards show HTTP availability and round-trip time from the dashboard host. Redirects and authentication challenges count as reachable. The availability summary and incident journal show outages and their duration. Container and host metrics refresh every 15 seconds, with timestamps when data becomes stale.
+Service cards open their web interfaces in a new tab and show local container state, CPU, memory and cumulative RX/TX where available. Bookmarks open in a new tab. Set `"pinned": true` on a bookmark to show it above the collapsible groups. The first group starts expanded. Unlisted containers can be discovered automatically. Service cards share the same dimensions at a given viewport width. Linked cards show Docker state and HTTP availability in stacked badges in the upper-right corner. Hover over a truncated badge for the full status. The HTTP badge reports latency or the reason for failure, including DNS, timeout, TLS, connection, invalid response or unexpected status. By default, redirects and HTTP 401 and 403 count as reachable. The availability summary and incident journal show outages and their duration. Container and host metrics refresh every 15 seconds, with timestamps when data becomes stale.
 
-Host Status shows uptime, load, CPU, RAM and root disk usage, plus one hour of CPU and RAM history. The helper retains up to 24 hours of samples and completed incidents and keeps current outages until recovery. The database survives service restarts. On Pi 5, Portainer, Dozzle and Beszel link to the Pi 4 hubs while displaying metrics from the local agents.
+Host Status shows uptime, load, CPU, RAM and root disk usage, plus one hour of CPU, RAM and CPU temperature history. The managed host helper also shows active and since-boot throttling conditions. Unsupported readings are shown as unavailable. The container retains 24 hours of host samples and 30 days of service history in SQLite and keeps current outages until recovery. Tap an HTTP badge to open check details. The 24-hour outage log remains available. **Availability history** shows 7- and 30-day windows, the share of recorded checks that were available, incident counts and duration, hours sampled, and hourly mean response latency. Hours without samples are visible as gaps. Older probe samples cannot be reconstructed. **Host Status** shows availability, the outage journal and host metrics together. The database survives container replacement. On Pi 5, Portainer, Dozzle and Beszel link to the Pi 4 hubs while displaying metrics from the local agents.
 
 ## Configuration
 
@@ -25,13 +25,15 @@ Set these values in inventory group or host variables and apply the `pi_dashboar
 | `enable_pi_dashboard` | Deploy the dashboard and its local helper. |
 | `pi_dashboard_instance` | Instance name for Docker, systemd, and storage directories. Keep it stable to retain the same history. |
 | `pi_dashboard_title`, `pi_dashboard_favicon` | Page title and favicon stem. The repository supplies numbered Pi 4 and Pi 5 favicons and a generic Raspberry Pi logo. |
+| `pi_dashboard_state_dir` | Host directory mounted at `/app/state` for the container database. |
 | `pi_dashboard_bind`, `pi_dashboard_port` | Host IPv4 address and HTTP port. The default bind is `0.0.0.0`. The dashboard relies on network access controls. |
+| `pi_dashboard_network_mode` | Docker networking mode. Pi 4 uses `bridge`. Pi 5 uses `host` to reach the Tailscale HTTPS endpoint for Hermes. In host mode the app listens directly on the configured host address and port. |
 | `pi_dashboard_sensors` | Show **Sensors & Pins** and serve `/sensors`. The current wiring view is designed for the Pi 5 hardware profile. |
 | `pi_dashboard_pi5_hardware` | Enable the RP1, SPI, fan, and LED MQTT integration for the wired Pi 5. Leave disabled on services-only hosts. The Pi 5 hardware API remains available to Home Assistant when only the tab is hidden. |
 | `pi_dashboard_discover_containers`, `pi_dashboard_hidden_containers` | Enable discovery and omit selected unlisted Docker container names. |
 | `pi_dashboard_services`, `pi_dashboard_bookmarks` | Override the generated catalogs with grouped lists of cards or bookmarks. Defaults use the role’s catalog templates and service flags. |
 
-Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that directory read-only in Docker. The web app and host helper read the same file. Edit inventory variables on managed hosts and reapply the role. The JSON controls the content, and the role still controls listening addresses, hardware permissions and the local socket.
+Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that directory read-only in Docker. The web app and host helper read the same file. The container performs HTTP checks and records history. The helper supplies live host and Docker data and optional hardware controls. Edit inventory variables on managed hosts and reapply the role. The JSON controls the content, and the role still controls listening addresses, hardware permissions and the local socket.
 
 ```json
 {
@@ -61,13 +63,39 @@ Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that
 }
 ```
 
-Group and card order follow the file. Use `siteMonitor` on a service to check a URL different from its link, or set it to `false` to skip that check. Use a PNG filename stem for `icon`. The icon folder includes a Docker fallback. Service links and bookmarks use absolute HTTP(S) URLs.
+Group and card order follow the file. The [JSON Schema](../ansible/raspberry/roles/pi_dashboard/files/dashboard.schema.json) is bundled with the example for editor suggestions. Run `python3 dashboard_config.py dashboard.json` from the standalone bundle to validate a file and see the exact group, card and invalid field.
+
+A service can set `siteMonitor` to a URL, `false` to skip the check, or a settings object:
+
+```json
+"siteMonitor": {
+  "url": "https://service.example/health",
+  "expectedStatuses": [200, 204],
+  "timeoutSeconds": 5,
+  "failureThreshold": 3
+}
+```
+
+Each field is optional. The URL defaults to the card URL. A missing `expectedStatuses` keeps the default policy (2xx, 3xx, 401 and 403). Timeout defaults to 3 seconds (range 0.1–30). The failure threshold defaults to 1 (range 1–10). Failed checks below the threshold appear as retrying. Once confirmed, the outage starts at the first consecutive failure and ends after a successful check. Use a PNG filename stem for `icon`. The icon folder includes a Docker fallback. Service links and bookmarks use absolute HTTP(S) URLs.
 
 ## Standalone Docker
 
+For the prebuilt image, download `pi-dashboard-starter-<version>.zip` from the GitHub Release, extract it, and run `docker compose up -d`. The included `.env` selects the version and port. The starter has a ready `dashboard.json`, its schema, and three examples that show how to use browser URLs and container-specific HTTP check URLs. Use the optional `compose.network.yaml` to join an existing Docker network.
+
 Copy the role's `files/` directory as the Docker build context, or share the portable ZIP. The bundle includes the Dockerfile, Compose file, application, example JSON, favicons and static assets. Start with `cp dashboard.example.json dashboard.json` followed by `docker compose up -d --build`. The default published address is `127.0.0.1:8080`. See the [standalone instructions](../ansible/raspberry/roles/pi_dashboard/files/README.md) for port overrides and configuration reload.
 
-Standalone Docker checks HTTP availability as well as serving the catalog and bookmarks. Its checks run inside the container, so use a reachable hostname or a container network address for the probe. Current availability and outage start times reset when the standalone container stops. The Ansible profile adds persistent outage and host history, Docker metrics and discovery, and optional hardware controls through the host helper.
+Standalone Docker checks HTTP availability as well as serving the catalog and bookmarks. Its checks run inside the container, so use a reachable hostname or a container network address for the probe. Add `-f compose.history.yaml` after the base Compose file to enable persistent outage history. For a source build, use `docker compose -f compose.yaml -f compose.history.yaml up -d --build`. For the released image, use `compose.release.yaml` as the base file and set `DASHBOARD_IMAGE`. The override mounts the writable `dashboard-state` volume at `/app/state`. It retains ongoing incidents and 30 days of completed incidents and hourly aggregates across restarts. Without the volume, the standalone mode keeps current availability in memory. The Ansible profile always mounts the database directory and also stores CPU and RAM history. The host helper provides Docker metrics, discovery, and optional hardware controls.
+
+### Optional Docker and host metrics
+
+With the starter ZIP, run `docker compose -f compose.yaml -f compose.metrics.yaml up -d`.
+The same image runs the dashboard and a socket proxy whose only routes list containers and read one-shot stats.
+The proxy has no network access and mounts the rootful Docker Engine socket. The dashboard mounts only the proxy socket and the host files needed for CPU, RAM, load and uptime. Disk usage refers to the filesystem containing the mounted `dashboard.json` by default. Set `DASHBOARD_DISK_PATH` to a file or directory on the desired filesystem to override it.
+The metrics override also persists samples and incidents to the dashboard SQLite volume. The existing Ansible profile can use its host helper for hardware integration.
+
+### Diagnostics and custom icons
+
+**Diagnostics** shows whether configuration loaded, SQLite is writable, Docker is connected, and how the latest HTTP probes responded. For startup errors, inspect the container logs. For custom icons, mount a read-only PNG directory to `/etc/dashboard/icons` or use the bundled `compose.icons.yaml` override. On managed hosts, place the PNGs in the `icons/` subdirectory of the mounted dashboard configuration directory and restart the dashboard. Set `icon` to the filename stem.
 
 ### Image releases
 
@@ -77,7 +105,7 @@ The `Dashboard image` workflow builds and smoke-tests Linux AMD64 and ARM64 on p
 gh workflow run dashboard-image.yml --ref main -f version=v1.0.1
 ```
 
-Before building, the workflow validates the version, source branch, and any existing release tag. After both builds pass, the workflow creates `dashboard-v1.0.1`, publishes a multi-platform tag in GHCR, and checks that the public manifest includes AMD64 and ARM64. It starts the published image by digest using `compose.release.yaml` and checks the health and service endpoints. The GitHub Release includes that digest, a changelog from the preceding dashboard tag, the standalone ZIP, and its SHA-256 checksum. Pushing a `dashboard-vMAJOR.MINOR.PATCH` tag at a commit merged to `main` also starts the release. A rerun reuses a tag at the same commit and preserves an existing release. Repository About metadata and GHCR package visibility are managed in GitHub settings.
+Before building, the workflow validates the version, source branch, and any existing release tag. After both builds pass, the workflow creates `dashboard-v1.0.1`, publishes a multi-platform tag in GHCR, and checks that the public manifest includes AMD64 and ARM64. It starts the published image by digest with the starter Compose file and checks the health and service endpoints. The GitHub Release includes that digest, a changelog from the preceding dashboard tag, the starter and source ZIPs, and their SHA-256 checksums. Pushing a `dashboard-vMAJOR.MINOR.PATCH` tag at a commit merged to `main` also starts the release. A rerun reuses a tag at the same commit and preserves an existing release. Repository About metadata and GHCR package visibility are managed in GitHub settings.
 
 Recipients of a published image need only `compose.release.yaml` and `dashboard.json`. Set `DASHBOARD_IMAGE` to the published tag. The source-based Compose build remains available.
 
@@ -90,9 +118,9 @@ The dashboard runs in Docker as the host user's UID/GID, with a read-only filesy
 | Image and build sources | `local/<instance>:latest`, `/opt/<instance>/` |
 | Host helper unit | `<instance>-host.service` |
 | Socket | `/run/<instance>-host/api.sock` |
-| History | `/var/lib/<instance>-host/monitoring.sqlite3` |
+| History | `/var/lib/<instance>/state/monitoring.sqlite3`, mounted at `/app/state/monitoring.sqlite3` |
 
-Both dashboard URLs keep their existing network exposure. The Pi 5 keeps its existing instance name, hardware API paths, MQTT bridge, and history directory. The Docker health check uses `/api/health` to confirm the host helper is reachable.
+Both dashboard URLs keep their existing network exposure. The Pi 5 keeps its existing instance name, hardware API paths, and MQTT bridge. The Docker health check uses `/api/health` to confirm the host helper is reachable.
 
 ## Hardware
 
@@ -141,6 +169,8 @@ Check the bridge with `journalctl -u pi5-led-mqtt -b` and check its source
 state at `http://127.0.0.1:8080/api/leds/state` from the Pi.
 
 ## Deploy and recovery
+
+On the first deployment with container-owned history, the role updates the helper to telemetry-only and imports a SQLite backup of the former host database. It retains the original under `/var/lib/<instance>-host/` as a migration backup and imports only when the destination database is absent. Back up the current SQLite database using SQLite’s backup API. Keep one dashboard container per state directory. Monitoring history has a gap while the container is stopped because only the container records it.
 
 ```sh
 ansible-playbook -i ansible/raspberry/hosts ansible/raspberry/site.yml \

@@ -18,7 +18,7 @@
 {% set entries = namespace(items=[]) %}
 {% for card in cards or [] %}
 {% for title, details in card.items() %}
-{% set entries.items = entries.items + [{'name': title, 'url': details[0].href}] %}
+{% set entries.items = entries.items + [details[0] | combine({'name': title, 'url': details[0].href}) | dict2items | rejectattr('key', 'equalto', 'href') | items2dict] %}
 {% endfor %}
 {% endfor %}
 {% set bookmarks.groups = bookmarks.groups | combine({name: bookmarks.groups.get(name, []) + entries.items}) %}

@@ -1,0 +1,19 @@
+{
+  "$schema": "./dashboard.schema.json",
+  "title": "My Raspberry Pi",
+  "services": {
+    "Getting Started": [
+      {
+        "name": "Raspberry Pi",
+        "url": "https://www.raspberrypi.com/",
+        "description": "Replace this card with one of your services.",
+        "icon": "raspberry-pi"
+      }
+    ]
+  },
+  "bookmarks": {
+    "Documentation": [
+      {"name": "Raspberry Pi documentation", "url": "https://www.raspberrypi.com/documentation/"}
+    ]
+  }
+}

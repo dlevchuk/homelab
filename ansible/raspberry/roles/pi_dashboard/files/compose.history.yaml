@@ -1,0 +1,9 @@
+services:
+  dashboard:
+    environment:
+      DASHBOARD_STATE_DIR: /app/state
+    volumes:
+      - dashboard-state:/app/state
+
+volumes:
+  dashboard-state:
