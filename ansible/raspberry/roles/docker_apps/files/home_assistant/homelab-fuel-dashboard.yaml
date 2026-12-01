@@ -13,7 +13,7 @@ views:
             hours_to_show: 168
             grid_options:
               columns: full
-              rows: auto
+              rows: 4
             entities:
               - entity: sensor.autotrans_dp
                 name: Autotrans
