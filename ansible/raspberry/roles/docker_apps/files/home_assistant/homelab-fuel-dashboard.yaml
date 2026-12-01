@@ -42,23 +42,34 @@ views:
             entities:
               - entity: sensor.autotrans_dp
                 name: Autotrans
-              - entity: sensor.brsm_nafta_dp
-                name: БРСМ-Нафта
+                color: "#56B4E9"
               - entity: sensor.bvs_dp_2
                 name: BVS
+                color: "#E69F00"
               - entity: sensor.klo_dp_2
                 name: KLO
+                color: "#68C479"
               - entity: sensor.marshal_dp_2
                 name: Marshal
+                color: "#E47CB4"
               - entity: sensor.okko_dp_2
                 name: OKKO
+                color: "#9D8CFF"
               - entity: sensor.parallel_dp
                 name: Parallel
+                color: "#F0805A"
               - entity: sensor.socar_dp_2
                 name: SOCAR
+                color: "#38C6B6"
               - entity: sensor.ukrnafta_dp
                 name: UKRNAFTA
+                color: "#D6CF52"
               - entity: sensor.upg_dp_2
                 name: UPG
+                color: "#6593F5"
               - entity: sensor.wog_dp_2
                 name: WOG
+                color: "#DC6672"
+              - entity: sensor.brsm_nafta_dp
+                name: БРСМ-Нафта
+                color: "#B9C2D1"
