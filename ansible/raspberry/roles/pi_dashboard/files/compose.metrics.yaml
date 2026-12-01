@@ -1,0 +1,36 @@
+services:
+  dashboard:
+    environment:
+      DASHBOARD_METRICS_DIR: /host-metrics
+      DASHBOARD_DOCKER_METRICS_SOCKET: /run/docker-metrics/api.sock
+      DASHBOARD_STATE_DIR: /app/state
+    volumes:
+      - /proc/stat:/host-metrics/stat:ro
+      - /proc/meminfo:/host-metrics/meminfo:ro
+      - /proc/uptime:/host-metrics/uptime:ro
+      - /proc/loadavg:/host-metrics/loadavg:ro
+      - ${DASHBOARD_DISK_PATH:-./dashboard.json}:/host-metrics/disk:ro
+      - dashboard-state:/app/state
+      - docker-metrics-socket:/run/docker-metrics:ro
+    depends_on:
+      - docker-metrics
+  docker-metrics:
+    image: ${DASHBOARD_IMAGE:-pi-dashboard:local}
+    command: ["python3", "/app/docker_metrics_proxy.py"]
+    user: "0:0"
+    network_mode: none
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      disable: true
+    volumes:
+      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - docker-metrics-socket:/run/docker-metrics
+
+volumes:
+  dashboard-state:
+  docker-metrics-socket:

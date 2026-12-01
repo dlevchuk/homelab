@@ -34,4 +34,12 @@ Keep both `-f` arguments for restarts and configuration changes. The browser sti
 
 ## Scope
 
-This setup gives you service cards, bookmarks and HTTP status. Docker discovery, host metrics and board controls require a host helper. The included JSON Schema describes the basic options used by this starter. The repository guide covers the additional options supported by newer releases.
+This setup gives you service cards, bookmarks and HTTP status. For Docker discovery and Linux host metrics, add the optional override:
+
+```sh
+docker compose -f compose.yaml -f compose.metrics.yaml up -d
+```
+
+Both containers use the same versioned image. The second process exposes a restricted Docker read API over a shared Unix socket. It needs access to a rootful Docker Engine socket. The dashboard reads CPU, RAM, uptime and load from mounted host files. Disk usage refers to the filesystem containing `dashboard.json` unless you set `DASHBOARD_DISK_PATH` to a file or directory on another local filesystem. Metrics and incidents share the persistent SQLite volume. Keep the metrics override when restarting the project.
+
+Board controls require the hardware integration configured separately with Ansible. The included JSON Schema describes the basic options used by this starter. The repository guide covers the additional options supported by newer releases.

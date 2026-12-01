@@ -640,7 +640,7 @@ async function updateServices() {
   try {
     const response = await fetch('/api/services', {signal: AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error(response.status);
-    const {groups, containers, bookmarks, icons, checks, incidents, container_sample, discover_containers, hidden_containers, host_monitoring} = await response.json();
+    const {groups, containers, bookmarks, icons, checks, incidents, container_sample, discover_containers, hidden_containers, docker_monitoring} = await response.json();
     if (containers !== null) lastContainers = containers;
     if (container_sample?.updated_at) lastContainerUpdate = container_sample.updated_at;
     if (checks !== null) lastChecks = checks;
@@ -660,7 +660,7 @@ async function updateServices() {
             if (container) listedContainers.add(container.name);
             const missing = containers !== null && service.container && !container;
             rows.push(serviceRow(title, service, missing ? {state: 'missing', status: 'Container missing'} : container,
-                                 availableIcons, lastChecks?.[service.href], checks === null, host_monitoring));
+                                 availableIcons, lastChecks?.[service.href], checks === null, docker_monitoring));
           }
         }
         rowsByGroup.set(name, rows);
@@ -677,7 +677,7 @@ async function updateServices() {
     renderServiceGroups(rowsByGroup);
     updateAvailabilitySummary(serviceLinks, checks);
     renderIncidentJournal(serviceLinks, incidents);
-    showServiceFreshness(status, host_monitoring && (containers === null || !container_sample?.updated_at ||
+    showServiceFreshness(status, docker_monitoring && (containers === null || !container_sample?.updated_at ||
       container_sample.stale || Date.now() / 1000 - container_sample.updated_at > 60));
   } catch {
     updateAvailabilitySummary(serviceLinks, null);

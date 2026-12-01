@@ -86,6 +86,13 @@ Copy the role's `files/` directory as the Docker build context, or share the por
 
 Standalone Docker checks HTTP availability as well as serving the catalog and bookmarks. Its checks run inside the container, so use a reachable hostname or a container network address for the probe. Add `-f compose.history.yaml` after the base Compose file to enable persistent outage history. For a source build, use `docker compose -f compose.yaml -f compose.history.yaml up -d --build`. For the released image, use `compose.release.yaml` as the base file and set `DASHBOARD_IMAGE`. The override mounts the writable `dashboard-state` volume at `/app/state`. It retains ongoing incidents and 24 hours of completed incidents across restarts. Without the volume, the standalone mode keeps current availability in memory. The Ansible profile always mounts the database directory and also stores CPU and RAM history. The host helper provides Docker metrics, discovery, and optional hardware controls.
 
+### Optional Docker and host metrics
+
+With the starter ZIP, run `docker compose -f compose.yaml -f compose.metrics.yaml up -d`.
+The same image runs the dashboard and a socket proxy whose only routes list containers and read one-shot stats.
+The proxy has no network access and mounts the rootful Docker Engine socket. The dashboard mounts only the proxy socket and the host files needed for CPU, RAM, load and uptime. Disk usage refers to the filesystem containing the mounted `dashboard.json` by default. Set `DASHBOARD_DISK_PATH` to a file or directory on the desired filesystem to override it.
+The metrics override also persists samples and incidents to the dashboard SQLite volume. The existing Ansible profile can use its host helper for hardware integration.
+
 ### Image releases
 
 The `Dashboard image` workflow builds and smoke-tests Linux AMD64 and ARM64 on pull requests that change the portable application. In GitHub Actions, open **Dashboard image**, select **Run workflow** on `main`, and enter a new version such as `v1.0.1`. The CLI equivalent is:

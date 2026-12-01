@@ -1,5 +1,4 @@
 """Host-only telemetry; importing this module never acquires GPIO lines."""
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -27,8 +26,8 @@ def get_gpio_status():
     return states
 
 
-def read_uptime_seconds():
-    return int(float(Path("/proc/uptime").read_text().split()[0]))
+def read_uptime_seconds(proc=Path("/proc")):
+    return int(float((proc / "uptime").read_text().split()[0]))
 
 
 def read_metrics(include_pins=True):
@@ -87,27 +86,27 @@ def read_metrics(include_pins=True):
             "uptime": uptime_str, "throttled": throttled}
 
 
-def read_cpu_times():
-    fields = Path("/proc/stat").read_text().splitlines()[0].split()
+def read_cpu_times(proc=Path("/proc")):
+    fields = (proc / "stat").read_text().splitlines()[0].split()
     times = [int(value) for value in fields[1:9]]
     return sum(times), times[3] + times[4]
 
 
-def read_host_usage(previous, current):
+def read_host_usage(previous, current, proc=Path("/proc"), disk_path="/"):
     total = current[0] - previous[0]
     idle = current[1] - previous[1]
     cpu_percent = round(100 * (total - idle) / total, 1) if total > 0 else None
 
     memory = {}
-    for line in Path("/proc/meminfo").read_text().splitlines():
+    for line in (proc / "meminfo").read_text().splitlines():
         name, _, value = line.partition(":")
         if name in ("MemTotal", "MemAvailable"):
             memory[name] = int(value.split()[0]) * 1024
-    disk = shutil.disk_usage("/")
+    disk = shutil.disk_usage(disk_path)
     return {
         "cpu_percent": cpu_percent,
-        "load_average": os.getloadavg(),
-        "uptime_seconds": read_uptime_seconds(),
+        "load_average": tuple(float(value) for value in (proc / "loadavg").read_text().split()[:3]),
+        "uptime_seconds": read_uptime_seconds(proc),
         "ram": {"used": memory["MemTotal"] - memory["MemAvailable"], "total": memory["MemTotal"]},
         "disk": {"used": disk.used, "total": disk.total},
     }

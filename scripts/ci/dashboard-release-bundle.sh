@@ -10,8 +10,8 @@ mkdir -p "$output"
 name="pi-dashboard-$version"
 source=HEAD:ansible/raspberry/roles/pi_dashboard/files
 git archive --format=zip --output="$output/$name.zip" --prefix="$name/" "$source" \
-    Dockerfile README.md compose.yaml compose.release.yaml compose.history.yaml dashboard.example.json dashboard.schema.json \
-    dashboard_config.py service_checks.py pi5_dashboard.py pi5_dashboard_history.py \
+    Dockerfile README.md compose.yaml compose.release.yaml compose.history.yaml compose.metrics.yaml dashboard.example.json dashboard.schema.json \
+    dashboard_config.py service_checks.py pi5_dashboard.py pi5_dashboard_history.py pi5_host_metrics.py docker_metrics.py docker_metrics_proxy.py \
     favicon-pi4.png favicon-pi4.ico favicon-pi5-v2.png favicon-pi5-v3.ico static service-icons
 
 staging=$(mktemp -d)
@@ -21,6 +21,7 @@ mkdir "$staging/$starter"
 git archive "$source/starter" | tar -xf - -C "$staging/$starter"
 git show "$source/compose.release.yaml" > "$staging/$starter/compose.yaml"
 git show "$source/dashboard.schema.json" > "$staging/$starter/dashboard.schema.json"
+git show "$source/compose.metrics.yaml" > "$staging/$starter/compose.metrics.yaml"
 printf 'DASHBOARD_IMAGE=%s\nDASHBOARD_BIND=127.0.0.1\nDASHBOARD_PORT=8080\n' "$image" > "$staging/$starter/.env"
 (cd "$staging" && zip -qr "$starter.zip" "$starter")
 mv "$staging/$starter.zip" "$output/"

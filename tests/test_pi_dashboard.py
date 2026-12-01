@@ -116,3 +116,27 @@ class DashboardProfiles(unittest.TestCase):
                 DASHBOARD.refresh_host_resources()
             self.assertEqual([call.args for call in request.call_args_list], [("GET", "/resources")] * 2)
             samples.assert_called_once_with(101, 2, 50)
+
+
+class DockerMetrics(unittest.TestCase):
+    def test_proxy_accepts_only_list_and_one_shot_stats_paths(self):
+        from docker_metrics import LIST, STATS
+        from docker_metrics_proxy import allowed_path
+
+        stats = STATS.format(id="a" * 64)
+        for path in (LIST, stats):
+            self.assertTrue(allowed_path(path))
+        for path in ("/containers/a/json", "/info", LIST + "&filter=x", stats + "&stream=true",
+                     "/containers/../../stats?stream=false&one-shot=true"):
+            self.assertFalse(allowed_path(path))
+
+    def test_cpu_memory_and_network_stats(self):
+        from docker_metrics import usage_stats
+
+        usage, counters = usage_stats({
+            "cpu_stats": {"cpu_usage": {"total_usage": 150}, "system_cpu_usage": 500, "online_cpus": 4},
+            "memory_stats": {"usage": 3 * 1024 ** 2, "stats": {"inactive_file": 1024 ** 2}},
+            "networks": {"eth0": {"rx_bytes": 1024 ** 2, "tx_bytes": 2 * 1024 ** 2}},
+        }, (100, 300))
+        self.assertEqual(counters, (150, 500))
+        self.assertEqual(usage, {"cpu": "100.00%", "memory": "2.0 MiB", "rx": "1.00 MiB", "tx": "2.00 MiB"})

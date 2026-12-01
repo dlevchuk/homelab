@@ -19,7 +19,14 @@ The JSON file controls the title, favicon, service groups, card order and bookma
 
 After editing the file, use `docker compose up -d --force-recreate` to load it, including when your editor replaces the file atomically.
 
-The standalone image also checks HTTP(S) availability and latency from inside the container. Use `siteMonitor` to override a card’s URL, set it to `false` to skip a check, or set an object with `url`, `expectedStatuses`, `timeoutSeconds` and `failureThreshold`. The dashboard shows the HTTP result separately from Docker state when host metrics are available. Standalone outage history is optional. Add `-f compose.history.yaml` after the base Compose file to keep the last 24 hours of completed incidents and ongoing incidents in a SQLite volume. A separately deployed host helper adds persistent history, Docker discovery and metrics, and host status. Pi 5 hardware also requires the Pi 5 build profile and host device permissions, configured by the repository's Ansible role.
+The standalone image also checks HTTP(S) availability and latency from inside the container. Use `siteMonitor` to override a card’s URL, set it to `false` to skip a check, or set an object with `url`, `expectedStatuses`, `timeoutSeconds` and `failureThreshold`. The dashboard shows the HTTP result separately from Docker state when host metrics are available. Standalone outage history is optional. Add `-f compose.history.yaml` after the base Compose file to keep the last 24 hours of completed incidents and ongoing incidents in a SQLite volume. Add `compose.metrics.yaml` to enable Docker discovery and Linux host metrics with the same image. For a source build use:
+
+```sh
+docker compose -f compose.yaml -f compose.metrics.yaml build dashboard
+docker compose -f compose.yaml -f compose.metrics.yaml up -d
+```
+
+For a published image, use `compose.release.yaml` as the base and set `DASHBOARD_IMAGE`. The override enables the SQLite volume. The proxy runs from the same image, has no network and exposes only container list and one-shot stats over a shared Unix socket. The default Docker Engine socket is `/var/run/docker.sock`. Disk usage is measured on the filesystem containing `dashboard.json`; set `DASHBOARD_DISK_PATH` to a mounted-path source on another local filesystem if needed. Pi 5 hardware also requires the Pi 5 build profile and host device permissions, configured by the repository's Ansible role.
 
 ## Use a published image
 

@@ -132,6 +132,47 @@ jobs:
           assert not checks["http://127.0.0.1:1"]["available"], checks
           assert "http://127.0.0.1:2" not in checks, checks
           PY
+      - name: Test optional container and host metrics
+        run: |
+          set -euo pipefail
+          source=ansible/raspberry/roles/pi_dashboard/files
+          folder="$RUNNER_TEMP/metrics"
+          mkdir "$folder"
+          cp "$source/compose.release.yaml" "$source/compose.metrics.yaml" "$folder/"
+          cp "$source/dashboard.example.json" "$folder/dashboard.json"
+          cd "$folder"
+          export DASHBOARD_IMAGE=pi-dashboard:test DASHBOARD_PORT=18081 COMPOSE_FILE=compose.release.yaml:compose.metrics.yaml
+          trap 'docker compose logs; docker compose down --volumes' EXIT
+          docker compose up -d --wait --wait-timeout 70
+          python3 - <<'PY'
+          import json
+          import time
+          from urllib.request import urlopen
+
+          def read(path):
+              with urlopen("http://127.0.0.1:18081" + path, timeout=5) as response:
+                  return json.load(response)
+
+          for attempt in range(25):
+              services, host = read("/api/services"), read("/api/resources")
+              containers = services["containers"] or []
+              if host["history"] and any("cpu" in container for container in containers):
+                  break
+              time.sleep(2)
+          assert host["resources"]["ram"]["total"] and host["history"], host
+          assert services["discover_containers"] and any("cpu" in container for container in containers), containers
+          PY
+          docker compose exec -T dashboard python3 - <<'PY'
+          from docker_metrics import UnixHTTPConnection
+
+          for method, path in [("GET", "/info"), ("GET", "/containers/json?all=1&filter=x"), ("POST", "/containers/create")]:
+              connection = UnixHTTPConnection("/run/docker-metrics/api.sock")
+              try:
+                  connection.request(method, path)
+                  assert connection.getresponse().status in (404, 501)
+              finally:
+                  connection.close()
+          PY
       - name: Check the standalone release bundle
         if: matrix.arch == 'amd64'
         run: |
@@ -144,6 +185,7 @@ jobs:
           python3 "$validator" dashboard.json
           python3 "$validator" examples.json
           docker compose config --quiet
+          docker compose -f compose.yaml -f compose.metrics.yaml config --quiet
           DASHBOARD_SERVICE_NETWORK=test-network docker compose -f compose.yaml -f compose.network.yaml config --quiet
       - name: Save tested image
         if: github.event_name != 'pull_request'

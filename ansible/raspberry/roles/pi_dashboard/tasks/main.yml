@@ -64,6 +64,9 @@
     - Dockerfile
     - pi5_dashboard.py
     - dashboard_config.py
+    - pi5_host_metrics.py
+    - docker_metrics.py
+    - docker_metrics_proxy.py
     - dashboard.schema.json
     - pi5_dashboard_history.py
     - service_checks.py
