@@ -204,6 +204,8 @@ signal and takes over triggering it when enabled.
 The **Fan output** tile shows the PWM percentage. Use **Open Pi 5 Dashboard**
 to open wiring, GPIO and fan controls.
 
+**Diesel prices** lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted.
+
 The Home Assistant package polls Pi Zero once a minute and Pi 5's local
 dashboard every 15 seconds. When the outage schedule is stale or unreachable,
 the reminder is suppressed. The reminder sends one Companion app notification
