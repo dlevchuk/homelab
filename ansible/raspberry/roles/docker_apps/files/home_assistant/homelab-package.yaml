@@ -18,6 +18,7 @@ rest:
           {% endif %}
         json_attributes:
           - next_outage
+          - next_shutdown_at
           - active_period
           - updated_at
 
@@ -129,7 +130,44 @@ automation:
         data:
           value: "{{ reminder_key }}"
 
+  - id: homelab_pi5_scheduled_poweroff
+    alias: Pi 5 scheduled outage shutdown
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    actions:
+      - variables:
+          scheduled: "{{ state_attr('sensor.pi_zero_outage_schedule', 'next_shutdown_at') }}"
+      - condition: template
+        value_template: >-
+          {% set start = as_timestamp(scheduled, 0) %}
+          {{ has_value('sensor.pi_zero_outage_schedule')
+             and 240 < start - as_timestamp(now()) <= 300 }}
+      - action: rest_command.pi_zero_confirm_outage
+        response_variable: confirmation
+      - condition: template
+        value_template: >-
+          {% set fresh = confirmation.content %}
+          {% set start = as_timestamp(scheduled, 0) %}
+          {{ confirmation.status == 200 and fresh is mapping
+             and fresh.get('ok') is sameas true
+             and fresh.get('refresh_failed') is sameas false
+             and fresh.get('is_outage_now') is sameas false
+             and fresh.get('next_shutdown_at') == scheduled
+             and 240 < start - as_timestamp(now()) <= 300 }}
+      - action: shell_command.pi5_poweroff
+
+shell_command:
+  pi5_poweroff: >-
+    gdbus call --system --dest org.freedesktop.login1
+    --object-path /org/freedesktop/login1
+    --method org.freedesktop.login1.Manager.PowerOff false
+
 rest_command:
+  pi_zero_confirm_outage:
+    url: http://zero.tail72e9f.ts.net:8080/outage?force=1
+    timeout: 35
   pi5_motion_alert:
     url: http://127.0.0.1:8080/api/motion-alert
     method: POST

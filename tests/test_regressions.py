@@ -143,6 +143,24 @@ class ThermalTests(unittest.TestCase):
         self.assertFalse(result['ok'])
         db.upsert_outage_daily.assert_not_called()
 
+    def test_shutdown_schedule_covers_midnight_and_marks_failed_refresh(self):
+        now = self.outage.get_kyiv_now().replace(hour=23, minute=55, second=0, microsecond=0)
+        tomorrow = (now + self.outage.timedelta(days=1)).replace(hour=0, minute=0)
+        target = "https://chernigiv.energy-ua.info/grafik/sample"
+        with patch.multiple(
+            self.outage, CHERNIHIV_OUTAGE_GROUP="1.1",
+            get_kyiv_now=Mock(return_value=now),
+            determine_outage_url=Mock(return_value=(target, "sample")),
+            reverse_geocode_location=Mock(return_value={}),
+            fetch_chernihiv_periods=Mock(side_effect=[([], tomorrow.isoformat()), OSError("offline")]),
+        ):
+            fresh = self.outage.fetch_outage_data(50, 30, force_refresh=True)
+            fallback = self.outage.fetch_outage_data(50, 30, force_refresh=True)
+        self.assertEqual(fresh["next_shutdown_at"], tomorrow.isoformat())
+        self.assertFalse(fresh["refresh_failed"])
+        self.assertTrue(fallback["refresh_failed"])
+        self.assertEqual(fallback["next_shutdown_at"], fresh["next_shutdown_at"])
+
     def test_time_sync_requires_successful_yes(self):
         for status, stdout, expected in [(0, 'yes\n', True), (1, 'yes\n', False), (0, 'no\n', False)]:
             with self.subTest(status=status, stdout=stdout):

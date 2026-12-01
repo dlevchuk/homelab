@@ -214,3 +214,10 @@ The `ha_homelab` Ansible tag deploys this package and its dashboard on Pi 5.
 The role validates the Home Assistant configuration before restarting the
 container. Existing Home Assistant integrations and dashboards stay in their
 own configuration.
+
+
+### Pi 5 scheduled outage shutdown
+
+Home Assistant rechecks the Pi Zero outage schedule during the minute five minutes before the reported start. If a forced refresh confirms the same start, it asks host systemd-logind for an orderly power-off over the existing local D-Bus mount. A failed refresh, changed start or missed window skips shutdown. Midnight starts are covered when the upstream JSON already includes tomorrow's schedule.
+
+Disable **Pi 5 scheduled outage shutdown** under Home Assistant automations to pause it. If the scheduled outage is cancelled after the Pi has powered off, or its power supply stays on, wake it with the power button. Home Assistant runs on Pi 5 and is offline while it is off.
