@@ -197,7 +197,6 @@ body.bme-only .host-column{display:none}
 body.bme-only #tab-main .grid{grid-template-columns:minmax(0,1fr);max-width:1000px;margin:auto}
 body:not(.bme-moved) .bme-moved-note,
 body.bme-moved .bme-column{display:none}
-body.bme-moved #tab-main .grid{grid-template-columns:minmax(0,1fr)}
 /* BME280 charts (inside card) */
 .chart-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
 .chart-ranges{display:flex;flex-wrap:wrap;gap:6px}
