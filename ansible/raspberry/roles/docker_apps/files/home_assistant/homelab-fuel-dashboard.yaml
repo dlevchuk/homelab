@@ -90,9 +90,9 @@ views:
             heading: Before you drive
             icon: mdi:road-variant
           - type: markdown
-            title: Road weather · Next 6 hours
+            title: Road weather
             grid_options:
-              columns: 12
+              columns: 6
               rows: auto
             content: |
               {% set hourly = state_attr('sensor.car_road_forecast', 'hourly') %}
@@ -108,15 +108,15 @@ views:
               {% if hourly.weather_code | select('in', [56, 57, 66, 67]) | list %}
               **Freezing rain or drizzle possible.**
               {% endif %}
-              _Forecast near Home · [Open-Meteo](https://open-meteo.com/)_
+              _Next 6 hours · [Open-Meteo](https://open-meteo.com/)_
               {% else %}
               Road forecast unavailable.
               {% endif %}
           - type: markdown
-            title: Ukrainian Hydrometeorological Center
+            title: Ukrhydrometcenter
             show_empty: false
             grid_options:
-              columns: 12
+              columns: 6
               rows: auto
             content: |
               {%- for entity in integration_entities('ukr_hmc') -%}
