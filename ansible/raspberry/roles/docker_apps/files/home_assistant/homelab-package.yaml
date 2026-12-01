@@ -182,3 +182,9 @@ lovelace:
       icon: mdi:raspberry-pi
       show_in_sidebar: true
       filename: homelab-electricity-dashboard.yaml
+    fuel-prices:
+      mode: yaml
+      title: Fuel Prices
+      icon: mdi:gas-station
+      show_in_sidebar: true
+      filename: homelab-fuel-dashboard.yaml

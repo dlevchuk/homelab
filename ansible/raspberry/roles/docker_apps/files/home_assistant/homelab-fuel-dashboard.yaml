@@ -1,0 +1,32 @@
+views:
+  - title: Fuel Prices
+    path: diesel
+    icon: mdi:gas-station
+    type: sections
+    max_columns: 1
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            title: Diesel prices
+            grid_options:
+              columns: 12
+              rows: auto
+            content: |
+              {%- set prices = namespace(rows=[]) -%}
+              {%- for entity in integration_entities('ukraine_fuel_prices') -%}
+                {%- set name = state_attr(entity, 'friendly_name') or '' -%}
+                {%- set network = state_attr(entity, 'provider') -%}
+                {%- set price = states(entity) | float(none) -%}
+                {%- if name.endswith(' ДП') and network and price is not none and price > 0
+                       and not state_attr(entity, 'stale') -%}
+                  {%- set prices.rows = prices.rows + [{'network': network, 'price': price}] -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {% if prices.rows -%}
+              {% for row in prices.rows | sort(attribute='network') | sort(attribute='price') | unique(attribute='network') -%}
+              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }}
+              {% endfor -%}
+              {%- else -%}
+              No current diesel prices.
+              {%- endif %}
