@@ -146,7 +146,7 @@ seven compressed archives and a 10 MiB threshold. Ansible-managed Docker contain
 use three 10 MiB log files each. The first full deployment may recreate containers
 to apply these limits. See [policy, overrides and verification](logging.md).
 
-The `pi_dashboard` role deploys the Docker dashboard and its local host helper on Pi 4 and Pi 5. History is stored in `/var/lib/<instance>-host/monitoring.sqlite3`. See the [dashboard guide](pi-dashboard.md) for configuration and recovery.
+The `pi_dashboard` role deploys the Docker dashboard and its local host helper on Pi 4 and Pi 5. History is stored in `/var/lib/<instance>/state/monitoring.sqlite3`. See the [dashboard guide](pi-dashboard.md) for configuration and recovery.
 
 ## MeTube on Pi 4
 

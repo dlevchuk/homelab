@@ -8,8 +8,6 @@ Group={{ ansible_user | default('pi') }}
 RuntimeDirectory={{ pi_dashboard_instance }}-host
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
-StateDirectory={{ pi_dashboard_instance }}-host
-StateDirectoryMode=0750
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=DASHBOARD_HOST_SOCKET=/run/{{ pi_dashboard_instance }}-host/api.sock
 Environment=DASHBOARD_CONFIG=/opt/{{ pi_dashboard_instance }}/config/dashboard.json

@@ -3,15 +3,13 @@
 import json
 import os
 import socketserver
-import sqlite3
 import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler
-import pi5_dashboard_history as history
 from dashboard_config import read_config
-from service_checks import check_targets, stamp_checks
+from service_checks import check_targets
 from pi5_host_metrics import read_cpu_times, read_host_usage, read_metrics
 
 SOCKET = os.environ.get('DASHBOARD_HOST_SOCKET', '/run/pi5-dashboard-host/api.sock')
@@ -22,7 +20,7 @@ container_sample = None
 container_sample_stale = False
 host_usage = None
 host_sample_stale = False
-service_checks = {}
+service_checks = {"checks": {}, "sampled_at": None}
 
 
 def refresh_container_usage():
@@ -59,12 +57,7 @@ def refresh_container_usage():
             previous_cpu = current_cpu
             now = int(time.time())
             host_usage = {**usage, "updated_at": now}
-            ram = usage["ram"]
             host_sample_stale = False
-            try:
-                history.record_resources(now, usage["cpu_percent"], round(100 * ram["used"] / ram["total"], 1))
-            except sqlite3.Error as error:
-                print(f"Host sample history unavailable: {error}", flush=True)
         except (OSError, ValueError, KeyError, IndexError):
             host_sample_stale = True
         time.sleep(15)
@@ -72,22 +65,12 @@ def refresh_container_usage():
 
 def refresh_service_checks():
     global service_checks
-    try:
-        previous = history.open_checks()
-    except sqlite3.Error:
-        previous = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
         while True:
             try:
                 _, groups, _ = read_config(CONFIG_FILE)
                 results = check_targets(groups, pool)
-                updated_at = int(time.time())
-                service_checks = stamp_checks(results, previous, updated_at)
-                previous = service_checks
-                try:
-                    history.record_checks(service_checks, updated_at)
-                except sqlite3.Error as error:
-                    print(f"Service incident history unavailable: {error}", flush=True)
+                service_checks = {"checks": results, "sampled_at": time.time()}
             except (OSError, ValueError):
                 pass
             time.sleep(45)
@@ -98,17 +81,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/status':
             self.reply(read_metrics() if PI5_HARDWARE else read_metrics(include_pins=False))
         elif self.path == '/resources':
-            try:
-                samples = history.recent_resources(int(time.time()))
-            except sqlite3.Error:
-                samples = None
-            self.reply({'resources': host_usage, 'history': samples, 'stale': host_sample_stale})
+            self.reply({'resources': host_usage, 'stale': host_sample_stale})
         elif self.path == '/checks':
-            try:
-                incidents = history.recent_incidents(int(time.time()))
-            except sqlite3.Error:
-                incidents = None
-            self.reply({'checks': service_checks, 'incidents': incidents})
+            self.reply(service_checks)
         elif self.path == '/containers':
             try:
                 result = subprocess.run(
@@ -169,10 +144,6 @@ class Server(socketserver.UnixStreamServer):
 
 
 if __name__ == '__main__':
-    try:
-        history.initialize()
-    except sqlite3.Error as error:
-        print(f"Dashboard history unavailable: {error}", flush=True)
     if os.path.exists(SOCKET):
         os.unlink(SOCKET)
     threading.Thread(target=refresh_container_usage, daemon=True, name='docker-stats').start()

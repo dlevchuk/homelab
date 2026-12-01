@@ -96,7 +96,8 @@ header {
 @media (min-width: 780px) {
   .services-grid { grid-template-columns: repeat(var(--service-columns, 3), minmax(0, 1fr)); }
 }
-#services-status, .availability-overview { grid-column: 1 / -1; }
+#services-status { grid-column: 1 / -1; }
+.availability-overview + .host-card:not([hidden]) { margin-top: 8px; }
 .availability-overview {
   display: flex;
   flex-wrap: wrap;

@@ -23,19 +23,19 @@
   </header>
 
   <main class="services-grid" id="services-page" data-host-monitoring="__HOST_MONITORING__" __SERVICES_HIDDEN__>
-    <div class="availability-overview stale">
-      <strong id="availability-summary" role="status">Waiting for checks</strong>
-      <ul id="availability-outages" hidden></ul>
-      <details class="availability-journal" __INCIDENTS_HIDDEN__>
-        <summary>Outage log · 24 h</summary>
-        <ul id="availability-journal"><li>Loading…</li></ul>
-      </details>
-    </div>
     <p class="power-note" id="services-status" role="status">Loading…</p>
     <aside class="dashboard-widgets">
-      <section class="host-section" __HOST_WIDGETS_HIDDEN__ aria-labelledby="resources-title">
+      <section class="host-section" aria-labelledby="resources-title">
         <h2 id="resources-title">Host Status</h2>
-        <div class="host-card">
+        <div class="availability-overview stale">
+          <strong id="availability-summary" role="status">Waiting for checks</strong>
+          <ul id="availability-outages" hidden></ul>
+          <details class="availability-journal" __INCIDENTS_HIDDEN__>
+            <summary>Outage log · 24 h</summary>
+            <ul id="availability-journal"><li>Loading…</li></ul>
+          </details>
+        </div>
+        <div class="host-card" __HOST_WIDGETS_HIDDEN__>
           <dl class="resource-list">
             <div class="resource-tile">
               <dt>CPU</dt>
