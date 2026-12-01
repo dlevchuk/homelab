@@ -71,7 +71,13 @@ Standalone Docker checks HTTP availability as well as serving the catalog and bo
 
 ### Image releases
 
-The `Dashboard image` workflow builds and smoke-tests Linux AMD64 and ARM64 on pull requests that change the portable application. To publish, tag a commit already merged to `main` with `dashboard-vMAJOR.MINOR.PATCH`. The workflow uploads both tested images and publishes one multi-platform tag, for example `ghcr.io/dlevchuk/pi-dashboard:v1.0.0`. Package access is managed in GHCR.
+The `Dashboard image` workflow builds and smoke-tests Linux AMD64 and ARM64 on pull requests that change the portable application. In GitHub Actions, open **Dashboard image**, select **Run workflow** on `main`, and enter a new version such as `v1.0.1`. The CLI equivalent is:
+
+```sh
+gh workflow run dashboard-image.yml --ref main -f version=v1.0.1
+```
+
+After both builds pass, the workflow creates `dashboard-v1.0.1`, publishes a multi-platform tag in GHCR, and opens the GitHub Release with the standalone ZIP and SHA-256 checksum. Pushing a `dashboard-vMAJOR.MINOR.PATCH` tag at a commit merged to `main` also starts the release. A rerun reuses a tag at the same commit and preserves an existing release. Repository About metadata and GHCR package visibility are managed in GitHub settings.
 
 Recipients of a published image need only `compose.release.yaml` and `dashboard.json`. Set `DASHBOARD_IMAGE` to the published tag. The source-based Compose build remains available.
 

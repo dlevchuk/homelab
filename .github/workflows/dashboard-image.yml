@@ -5,9 +5,20 @@ on:
     paths:
       - 'ansible/raspberry/roles/pi_dashboard/files/**'
       - '.github/workflows/dashboard-image.yml'
+      - 'scripts/ci/dashboard-release-bundle.sh'
   push:
     tags:
       - 'dashboard-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New dashboard version, for example v1.0.1'
+        type: string
+        required: true
+
+concurrency:
+  group: dashboard-release-${{ inputs.version && format('refs/tags/dashboard-{0}', inputs.version) || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -65,13 +76,16 @@ jobs:
           assert not checks["http://127.0.0.1:1"]["available"], checks
           assert "http://127.0.0.1:2" not in checks, checks
           PY
+      - name: Check the standalone release bundle
+        if: matrix.arch == 'amd64'
+        run: bash scripts/ci/dashboard-release-bundle.sh v0.0.0 "$RUNNER_TEMP/dashboard-bundle-check"
       - name: Save tested image
-        if: github.ref_type == 'tag'
+        if: github.event_name != 'pull_request'
         env:
           ARCH: ${{ matrix.arch }}
         run: docker save pi-dashboard:test | gzip > "$RUNNER_TEMP/dashboard-$ARCH.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: github.ref_type == 'tag'
+        if: github.event_name != 'pull_request'
         with:
           name: dashboard-${{ matrix.arch }}
           path: ${{ runner.temp }}/dashboard-${{ matrix.arch }}.tar.gz
@@ -79,38 +93,75 @@ jobs:
           retention-days: 1
 
   publish:
-    name: Publish version to GHCR
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    name: Publish image and GitHub Release
+    if: github.event_name != 'pull_request'
     needs: smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate release tag
+      - name: Validate version and reserve release tag
+        id: release
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^dashboard-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Run this workflow from main." >&2; exit 1; }
+            version="$INPUT_VERSION"
+          else
+            version="${GITHUB_REF_NAME#dashboard-}"
+          fi
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a version such as v1.0.1." >&2; exit 1; }
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          tag="dashboard-$version"
+          commit="$(git rev-parse HEAD)"
+          if tagged_commit="$(git rev-parse --verify "refs/tags/$tag^{commit}" 2>/dev/null)"; then
+            [[ "$tagged_commit" == "$commit" ]] || { echo "Tag already points to another commit." >&2; exit 1; }
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$commit" --silent
+          else
+            echo "Release tag was not found." >&2
+            exit 1
+          fi
+          printf 'version=%s\ntag=%s\n' "$version" "$tag" >> "$GITHUB_OUTPUT"
+          if draft="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "$draft" == true ]]; then
+              echo 'draft=true' >> "$GITHUB_OUTPUT"
+            else
+              echo 'exists=true' >> "$GITHUB_OUTPUT"
+              echo "Release $tag has already been published."
+            fi
+          fi
+      - name: Build the release ZIP and checksum
+        if: steps.release.outputs.exists != 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: bash scripts/ci/dashboard-release-bundle.sh "$VERSION" "$RUNNER_TEMP/dashboard-release"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.release.outputs.exists != 'true'
         with:
           pattern: dashboard-*
           merge-multiple: true
           path: ${{ runner.temp }}/dashboard-images
       - name: Push tested images and publish the multi-platform tag
+        if: steps.release.outputs.exists != 'true'
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pi-dashboard"
-          version="${GITHUB_REF_NAME#dashboard-}"
+          version="$VERSION"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           for arch in amd64 arm64; do
             docker load -i "$RUNNER_TEMP/dashboard-images/dashboard-$arch.tar.gz"
@@ -119,3 +170,36 @@ jobs:
           done
           docker buildx imagetools create --tag "$image:$version" "$image:$version-amd64" "$image:$version-arm64"
           docker buildx imagetools inspect "$image:$version"
+      - name: Create GitHub Release
+        if: steps.release.outputs.exists != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+          DRAFT: ${{ steps.release.outputs.draft }}
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/dashboard-release"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pi-dashboard:$VERSION"
+          cat > "$folder/notes.md" <<EOF
+          Docker image for Linux AMD64 and ARM64: \`$image\`.
+
+          Download \`pi-dashboard-$VERSION.zip\`, unzip it, and copy \`dashboard.example.json\` to \`dashboard.json\`. Run from the extracted directory:
+
+          \`\`\`sh
+          DASHBOARD_IMAGE=$image docker compose -f compose.release.yaml up -d
+          \`\`\`
+
+          Open http://localhost:8080. To build from the included sources, run \`docker compose up -d --build\`. Verify the ZIP using \`SHA256SUMS.txt\`.
+
+          See the [dashboard guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/docs/pi-dashboard.md).
+          EOF
+          assets=("$folder/pi-dashboard-$VERSION.zip" "$folder/SHA256SUMS.txt")
+          if [[ "$DRAFT" == true ]]; then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --notes-file "$folder/notes.md"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Raspberry Pi Dashboard $VERSION" --notes-file "$folder/notes.md" "${assets[@]}"
+          fi
