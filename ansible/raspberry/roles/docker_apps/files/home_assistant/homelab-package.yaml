@@ -1,4 +1,16 @@
 rest:
+  - resource_template: >-
+      https://api.open-meteo.com/v1/forecast?latitude={{ state_attr('zone.home', 'latitude') | float | round(1) }}&longitude={{ state_attr('zone.home', 'longitude') | float | round(1) }}&hourly=weather_code,temperature_2m,snowfall,visibility,wind_gusts_10m&forecast_hours=6&timeformat=unixtime
+    scan_interval: 1800
+    timeout: 15
+    sensor:
+      - name: Car Road Forecast
+        unique_id: homelab_car_road_forecast
+        value_template: >-
+          {{ value_json.hourly.time[0] if value_json.hourly is defined and value_json.hourly.time else 'unavailable' }}
+        json_attributes:
+          - hourly
+
   - resource: http://zero.tail72e9f.ts.net:8080/outage
     scan_interval: 60
     timeout: 35
@@ -87,7 +99,39 @@ input_text:
     name: Last scheduled outage reminder
     max: 24
 
+input_datetime:
+  car_insurance_expiry:
+    name: Insurance expiry date
+    has_date: true
+    has_time: false
+
+input_boolean:
+  car_insurance_reminder:
+    name: Insurance reminders
+    icon: mdi:shield-check-outline
+
 automation:
+  - id: homelab_car_insurance_reminder
+    alias: Car insurance expiry reminder
+    mode: single
+    triggers:
+      - trigger: time
+        at: "09:00:00"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.car_insurance_reminder
+        state: "on"
+      - condition: template
+        value_template: >-
+          {% set expiry = as_datetime(states('input_datetime.car_insurance_expiry'), none) %}
+          {{ expiry is not none and (expiry.date() - now().date()).days in [14, 7, 1, 0] }}
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: car_insurance_expiry
+          title: Car insurance expiry
+          message: "Insurance expiry date: {{ states('input_datetime.car_insurance_expiry') }}."
+
   - id: homelab_pi5_motion_alert
     alias: Pi 5 motion alert
     mode: single

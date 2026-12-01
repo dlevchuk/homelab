@@ -204,7 +204,9 @@ signal and takes over triggering it when enabled.
 The **Fan output** tile shows the PWM percentage. Use **Open Pi 5 Dashboard**
 to open wiring, GPIO and fan controls.
 
-Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted from the current list. **Diesel price history** compares the last seven days of Recorder data for the standard diesel sensors with recorded prices.
+Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted from the current list. **Diesel price history** compares the last seven days of Recorder data for the standard diesel sensors with recorded prices. Each current price links to a Google Maps search for nearby stations in that network.
+
+**Before you drive** shows six-hour Open-Meteo forecasts near Home, using Home Assistant's Home zone rounded to 0.1° for the request. It links to the Waze live map and the Work favorite in Waze. **Documents and insurance** links to MTSBU and the Driver’s Cabinet. Set **Insurance expiry date** and enable **Insurance reminders** to get local Home Assistant notifications at 09:00 on the expiry date and 1, 7 and 14 days before.
 
 The Home Assistant package polls Pi Zero once a minute and Pi 5's local
 dashboard every 15 seconds. When the outage schedule is stale or unreachable,

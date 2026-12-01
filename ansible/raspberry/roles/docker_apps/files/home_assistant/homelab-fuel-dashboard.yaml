@@ -25,8 +25,10 @@ views:
               {%- endfor -%}
               {% if prices.rows -%}
               {% for row in prices.rows | sort(attribute='network') | sort(attribute='price') | unique(attribute='network') -%}
-              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }}
-              {% endfor -%}
+              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }} · [Map](https://www.google.com/maps/search/?api=1&query={{ (row.network ~ ' gas station near me') | urlencode }})
+              {% endfor %}
+
+              _Network prices may differ at individual stations._
               {%- else -%}
               No current diesel prices.
               {%- endif %}
@@ -73,3 +75,77 @@ views:
               - entity: sensor.brsm_nafta_dp
                 name: БРСМ-Нафта
                 color: "#B9C2D1"
+      - type: grid
+        cards:
+          - type: heading
+            heading: Before you drive
+            icon: mdi:road-variant
+          - type: markdown
+            title: Road weather · Next 6 hours
+            grid_options:
+              columns: 12
+              rows: auto
+            content: |
+              {% set hourly = state_attr('sensor.car_road_forecast', 'hourly') %}
+              {% set start = states('sensor.car_road_forecast') | int(0) %}
+              {% if hourly and 0 <= as_timestamp(now()) - start < 7200 and
+                    hourly.temperature_2m | reject('none') | list and hourly.visibility | reject('none') | list
+                    and hourly.wind_gusts_10m | reject('none') | list %}
+              - <ha-icon icon="mdi:thermometer"></ha-icon> **{{ hourly.temperature_2m | reject("none") | min }} °C** minimum
+              - <ha-icon icon="mdi:snowflake"></ha-icon> **{{ hourly.snowfall | reject("none") | sum | round(1) }} cm** snow
+              - <ha-icon icon="mdi:weather-fog"></ha-icon> **{{ ((hourly.visibility | reject("none") | min) / 1000) | round(1) }} km** minimum visibility
+              - <ha-icon icon="mdi:weather-windy"></ha-icon> **{{ (hourly.wind_gusts_10m | reject("none") | max) | round }} km/h** peak gusts
+
+              {% if hourly.weather_code | select('in', [56, 57, 66, 67]) | list %}
+              **Freezing rain or drizzle possible.**
+              {% endif %}
+              _Forecast near Home · [Open-Meteo](https://open-meteo.com/)_
+              {% else %}
+              Road forecast unavailable.
+              {% endif %}
+          - type: button
+            name: Traffic map
+            icon: mdi:traffic-light-outline
+            tap_action:
+              action: url
+              url_path: https://www.waze.com/live-map/
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            name: My route
+            icon: mdi:navigation-variant-outline
+            tap_action:
+              action: url
+              url_path: https://www.waze.com/ul?favorite=work&navigate=yes
+            grid_options:
+              columns: 6
+              rows: 2
+      - type: grid
+        cards:
+          - type: heading
+            heading: Documents and insurance
+            icon: mdi:card-account-details-outline
+          - type: button
+            name: Check insurance
+            icon: mdi:shield-check-outline
+            tap_action:
+              action: url
+              url_path: https://mtsbu.ua/index.php/avtocivilka/perevirka-chinnosti-polisu
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            name: Driver's Cabinet
+            icon: mdi:card-account-details-outline
+            tap_action:
+              action: url
+              url_path: https://e-driver.mvs.gov.ua/e_service/my_e_services/
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - input_datetime.car_insurance_expiry
+              - input_boolean.car_insurance_reminder
