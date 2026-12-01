@@ -123,7 +123,17 @@ views:
                 {%- if entity.startswith('weather.') and has_value(entity) -%}
               - **{{ state_attr(entity, 'friendly_name') or 'Weather' }}**
                   {%- set temperature = state_attr(entity, 'temperature') %}
-                  {%- if temperature is not none %} · {{ temperature }} {{ state_attr(entity, 'temperature_unit') or '°C' }}{% endif %} · {{ states(entity) | replace('-', ' ') | capitalize }}{{ '\n' }}
+                  {%- if temperature is not none %} · {{ temperature }} {{ state_attr(entity, 'temperature_unit') or '°C' }}{% endif %} · {{ states(entity) | replace('-', ' ') | capitalize }}
+                  {%- set humidity = state_attr(entity, 'humidity') -%}
+                  {%- set wind = state_attr(entity, 'wind_speed') -%}
+                  {%- if humidity is not none or wind is not none -%}
+              <br><small>
+                    {%- if humidity is not none %}Humidity {{ humidity }}%{% endif -%}
+                    {%- if humidity is not none and wind is not none %} · {% endif -%}
+                    {%- if wind is not none %}Wind {{ wind }} {{ state_attr(entity, 'wind_speed_unit') or '' }}{% endif -%}
+              </small>
+                  {%- endif -%}
+              {{ '\n' }}
                 {%- endif -%}
               {%- endfor -%}
           - type: button
