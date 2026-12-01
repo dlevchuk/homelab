@@ -77,7 +77,7 @@ The `Dashboard image` workflow builds and smoke-tests Linux AMD64 and ARM64 on p
 gh workflow run dashboard-image.yml --ref main -f version=v1.0.1
 ```
 
-After both builds pass, the workflow creates `dashboard-v1.0.1`, publishes a multi-platform tag in GHCR, and opens the GitHub Release with the standalone ZIP and SHA-256 checksum. Pushing a `dashboard-vMAJOR.MINOR.PATCH` tag at a commit merged to `main` also starts the release. A rerun reuses a tag at the same commit and preserves an existing release. Repository About metadata and GHCR package visibility are managed in GitHub settings.
+Before building, the workflow validates the version, source branch, and any existing release tag. After both builds pass, the workflow creates `dashboard-v1.0.1`, publishes a multi-platform tag in GHCR, and checks that the public manifest includes AMD64 and ARM64. It starts the published image by digest using `compose.release.yaml` and checks the health and service endpoints. The GitHub Release includes that digest, a changelog from the preceding dashboard tag, the standalone ZIP, and its SHA-256 checksum. Pushing a `dashboard-vMAJOR.MINOR.PATCH` tag at a commit merged to `main` also starts the release. A rerun reuses a tag at the same commit and preserves an existing release. Repository About metadata and GHCR package visibility are managed in GitHub settings.
 
 Recipients of a published image need only `compose.release.yaml` and `dashboard.json`. Set `DASHBOARD_IMAGE` to the published tag. The source-based Compose build remains available.
 
