@@ -4,7 +4,7 @@
 {% set entries = namespace(items=[]) %}
 {% for card in cards or [] %}
 {% for title, details in card.items() %}
-{% set fields = details | dict2items | rejectattr('key', 'in', ['href', 'server', 'showStats']) | items2dict %}
+{% set fields = details | dict2items | rejectattr('key', 'equalto', 'href') | items2dict %}
 {% set url = {'url': details.href} if details.href is defined else {} %}
 {% set entries.items = entries.items + [fields | combine({'name': title}, url)] %}
 {% endfor %}

@@ -1,14 +1,8 @@
 ---
-homepage_allowed_hosts: "raspberrypi.tail72e9f.ts.net:3005"
-homepage_title: "Raspberry Pi 4"
-homepage_color: slate
-
 enable_pi_dashboard: true
 pi_dashboard_title: Raspberry Pi 4
 pi_dashboard_port: 3005
 pi_dashboard_favicon: favicon-pi4
-pi_dashboard_replace_homepage: true
-enable_homepage: false
 
 enable_uptime_kuma: true
 
@@ -35,7 +29,6 @@ enable_wishlist_price_sync: true
 enable_gitea: true
 
 # Use the digests verified against the running Pi 4 containers.
-homepage_image: ghcr.io/gethomepage/homepage:latest@sha256:019d8f063a7299e7c1c51ee4a70b692291809af3244894fbec2c2ac7d1f71b18
 uptime_kuma_image: louislam/uptime-kuma:latest@sha256:70233f4acb5163fd2a59a49909cf01e44415cecff13dba69e3a86647a2919f83
 dozzle_image: amir20/dozzle:latest@sha256:74600d62dd73a72a5d36fbd0c98af649203df921d74310b7ed383ef63392358e
 portainer_image: portainer/portainer-ce:latest@sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639

@@ -6,7 +6,7 @@ The `pi_dashboard` Ansible role deploys the same service dashboard on Pi 4 and P
 
 | Host | Dashboard | Container | Sensors & Pins |
 | --- | --- | --- | --- |
-| Pi 4 | `http://<pi4-host>:3005/` (former Homepage address) | `pi-dashboard` | Off |
+| Pi 4 | `http://<pi4-host>:3005/` | `pi-dashboard` | Off |
 | Pi 5 | `http://<pi5-host>:8080/` | `pi5-dashboard` | On |
 | Pi Zero | [Telemetry and outages](thermal-camera.md) | `thermal-web.service` | Managed by `thermal_cam` |
 
@@ -29,8 +29,7 @@ Set these values in inventory group or host variables and apply the `pi_dashboar
 | `pi_dashboard_sensors` | Show **Sensors & Pins** and serve `/sensors`. The current wiring view is designed for the Pi 5 hardware profile. |
 | `pi_dashboard_pi5_hardware` | Enable the RP1, SPI, fan, and LED MQTT integration for the wired Pi 5. Leave disabled on services-only hosts. The Pi 5 hardware API remains available to Home Assistant when only the tab is hidden. |
 | `pi_dashboard_discover_containers`, `pi_dashboard_hidden_containers` | Enable discovery and omit selected unlisted Docker container names. |
-| `pi_dashboard_services`, `pi_dashboard_bookmarks` | Override the generated catalogs with grouped lists of cards or bookmarks. Defaults reuse the existing Homepage templates and service flags. |
-| `pi_dashboard_replace_homepage` | On port 3005, hand over the port from Homepage after the new image and helper are ready. |
+| `pi_dashboard_services`, `pi_dashboard_bookmarks` | Override the generated catalogs with grouped lists of cards or bookmarks. Defaults use the role’s catalog templates and service flags. |
 
 Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that directory read-only in Docker. The web app and host helper read the same file. Edit inventory variables on managed hosts and reapply the role. The JSON controls the content, and the role still controls listening addresses, hardware permissions and the local socket.
 
@@ -142,9 +141,7 @@ ansible-playbook -i ansible/raspberry/hosts ansible/raspberry/site.yml \
   --limit rpi-pi4,rpi-pi5 --tags pi_dashboard
 ```
 
-For a trial run on Pi 4, use `--limit rpi-pi4 --extra-vars pi_dashboard_port=3006` with the dashboard tag. Homepage keeps port 3005 during the trial. On the configured port 3005, the role stops Homepage for the handover and checks the new dashboard before removing the old container. If the new container fails that check, the role restores a previously running Homepage. The Homepage configuration under `/home/pi/docker/homepage` is retained.
-
-To restore Homepage manually, stop `pi-dashboard` on Pi 4, temporarily set `enable_homepage: true` and `pi_dashboard_replace_homepage: false` in inventory overrides, and apply the `homepage` tag. To recover the dashboard itself, deploy a known-good revision. See the [Pi 5 post-start checklist](pi5-online-checklist.md) for hardware and MQTT verification.
+To preview a revision on another port, use `--limit rpi-pi4 --extra-vars pi_dashboard_port=3006` with the dashboard tag. This updates the existing instance. To recover, deploy a known-good revision. See the [Pi 5 post-start checklist](pi5-online-checklist.md) for hardware and MQTT verification.
 
 ```sh
 # Substitute pi5-dashboard on Pi 5.

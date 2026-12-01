@@ -36,12 +36,11 @@ and roles:
 | `roles/pi_dashboard/**` | `rpi-pi4,rpi-pi5` | `pi_dashboard` |
 | `roles/thermal_cam/**` | `rpi-zero` | `thermal_cam` |
 
-Changes to more than one listed component combine their hosts and tags. Shared
-changes, including Homepage templates used by both dashboards, trigger a full
-deployment. CI also uses a full deployment when it cannot establish the push
-diff or the previous commit has no successful push deployment. A scoped
-deployment fails if a selected host is offline, so a later push can fall back
-to the full playbook.
+Changes to more than one listed component combine their hosts and tags. Changes
+outside the listed roles trigger a full deployment. CI also uses a full
+deployment when it cannot establish the push diff or the previous commit has no
+successful push deployment. A scoped deployment fails if a selected host is
+offline, so a later push can fall back to the full playbook.
 
 Pull requests changing the Raspberry Pi playbook or its deployment scripts
 run a syntax check, the basic ansible-lint profile, ShellCheck, and yamllint.
@@ -147,7 +146,7 @@ seven compressed archives and a 10 MiB threshold. Ansible-managed Docker contain
 use three 10 MiB log files each. The first full deployment may recreate containers
 to apply these limits. See [policy, overrides and verification](logging.md).
 
-The `pi_dashboard` role deploys the Docker dashboard and its local host helper on Pi 4 and Pi 5. History is stored in `/var/lib/<instance>-host/monitoring.sqlite3`. See the [dashboard guide](pi-dashboard.md) for configuration, Homepage handover, and recovery.
+The `pi_dashboard` role deploys the Docker dashboard and its local host helper on Pi 4 and Pi 5. History is stored in `/var/lib/<instance>-host/monitoring.sqlite3`. See the [dashboard guide](pi-dashboard.md) for configuration and recovery.
 
 ## MeTube on Pi 4
 

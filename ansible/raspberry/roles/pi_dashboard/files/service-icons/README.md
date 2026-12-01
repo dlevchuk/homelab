@@ -4,4 +4,4 @@ These assets come from [Dashboard Icons](https://github.com/homarr-labs/dashboar
 
 The Raspberry Pi logo is also used in the numbered Pi Zero, Pi 4 and Pi 5 favicons.
 
-Docker, Homepage, MeTube and Mosquitto were sourced from Dashboard Icons revision `233c934492d503d9a03ac161cae898eea023dd44`.
+Docker, MeTube and Mosquitto were sourced from Dashboard Icons revision `233c934492d503d9a03ac161cae898eea023dd44`.

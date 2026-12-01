@@ -9,6 +9,5 @@ pi_dashboard_pi5_hardware: false
 pi_dashboard_favicon: raspberry-pi
 pi_dashboard_discover_containers: true
 pi_dashboard_hidden_containers: []
-pi_dashboard_replace_homepage: false
-pi_dashboard_services: "{{ lookup('ansible.builtin.template', role_path ~ '/../docker_apps/templates/homepage/services.yaml.j2') | from_yaml }}"
-pi_dashboard_bookmarks: "{{ lookup('ansible.builtin.template', role_path ~ '/../docker_apps/templates/homepage/bookmarks.yaml.j2') | from_yaml }}"
+pi_dashboard_services: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/services.yaml.j2') | from_yaml }}"
+pi_dashboard_bookmarks: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/bookmarks.yaml.j2') | from_yaml }}"

@@ -50,7 +50,7 @@ journalctl --disk-usage
 systemd-analyze cat-config systemd/journald.conf
 sudo logrotate --debug /etc/logrotate.conf
 systemctl status logrotate.timer
-docker inspect --format '{{json .HostConfig.LogConfig}}' homepage
+docker inspect --format '{{json .HostConfig.LogConfig}}' pi-dashboard
 ```
 
 References: [journald](https://www.freedesktop.org/software/systemd/man/258/journald.conf.d.html),

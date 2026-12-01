@@ -19,14 +19,6 @@
 - name: Remove disabled application containers
   ansible.builtin.include_tasks: remove_disabled.yml
 
-- name: Manage Homepage
-  ansible.builtin.include_tasks:
-    file: "{{ docker_app_catalog.homepage.file }}"
-    apply:
-      tags: [homepage]
-  when: docker_app_catalog.homepage.containers[0].enabled | bool
-  tags: [homepage]
-
 - name: Manage Docker applications
   ansible.builtin.include_tasks: "{{ docker_application.value.file }}"
   loop: "{{ docker_app_catalog | dict2items }}"

@@ -340,7 +340,6 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     'beszel-agent': 'beszel',
     'pi-dashboard': 'raspberry-pi',
     'pi5-dashboard': 'raspberry-pi',
-    'homepage': 'homepage',
     'homeassistant': 'home-assistant',
     'speedtest': 'speedtest-tracker',
   };
