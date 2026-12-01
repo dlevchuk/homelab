@@ -12,7 +12,7 @@ The `pi_dashboard` Ansible role deploys the same service dashboard on Pi 4 and P
 
 ## Services and bookmarks
 
-Service cards link to their web interfaces and show local container state, CPU, memory and cumulative RX/TX where available. Unlisted containers can be discovered automatically. Linked cards show HTTP availability and round-trip time from the dashboard host. Redirects and authentication challenges count as reachable. The availability summary and incident journal show outages and their duration. Container and host metrics refresh every 15 seconds, with timestamps when data becomes stale.
+Service cards link to their web interfaces and show local container state, CPU, memory and cumulative RX/TX where available. Unlisted containers can be discovered automatically. Linked cards show Docker state and HTTP availability separately. The HTTP badge reports latency or the reason for failure, including DNS, timeout, TLS, connection, invalid response or unexpected status. By default, redirects and HTTP 401 and 403 count as reachable. The availability summary and incident journal show outages and their duration. Container and host metrics refresh every 15 seconds, with timestamps when data becomes stale.
 
 Host Status shows uptime, load, CPU, RAM and root disk usage, plus one hour of CPU and RAM history. The helper retains up to 24 hours of samples and completed incidents and keeps current outages until recovery. The database survives service restarts. On Pi 5, Portainer, Dozzle and Beszel link to the Pi 4 hubs while displaying metrics from the local agents.
 
@@ -61,13 +61,26 @@ Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that
 }
 ```
 
-Group and card order follow the file. Use `siteMonitor` on a service to check a URL different from its link, or set it to `false` to skip that check. Use a PNG filename stem for `icon`. The icon folder includes a Docker fallback. Service links and bookmarks use absolute HTTP(S) URLs.
+Group and card order follow the file. The [JSON Schema](../ansible/raspberry/roles/pi_dashboard/files/dashboard.schema.json) is bundled with the example for editor suggestions. Run `python3 dashboard_config.py dashboard.json` from the standalone bundle to validate a file and see the exact group, card and invalid field.
+
+A service can set `siteMonitor` to a URL, `false` to skip the check, or a settings object:
+
+```json
+"siteMonitor": {
+  "url": "https://service.example/health",
+  "expectedStatuses": [200, 204],
+  "timeoutSeconds": 5,
+  "failureThreshold": 3
+}
+```
+
+Each field is optional. The URL defaults to the card URL. A missing `expectedStatuses` keeps the default policy (2xx, 3xx, 401 and 403). Timeout defaults to 3 seconds (range 0.1–30). The failure threshold defaults to 1 (range 1–10). Failed checks below the threshold appear as retrying. Once confirmed, the outage starts at the first consecutive failure and ends after a successful check. Use a PNG filename stem for `icon`. The icon folder includes a Docker fallback. Service links and bookmarks use absolute HTTP(S) URLs.
 
 ## Standalone Docker
 
 Copy the role's `files/` directory as the Docker build context, or share the portable ZIP. The bundle includes the Dockerfile, Compose file, application, example JSON, favicons and static assets. Start with `cp dashboard.example.json dashboard.json` followed by `docker compose up -d --build`. The default published address is `127.0.0.1:8080`. See the [standalone instructions](../ansible/raspberry/roles/pi_dashboard/files/README.md) for port overrides and configuration reload.
 
-Standalone Docker checks HTTP availability as well as serving the catalog and bookmarks. Its checks run inside the container, so use a reachable hostname or a container network address for the probe. Current availability and outage start times reset when the standalone container stops. The Ansible profile adds persistent outage and host history, Docker metrics and discovery, and optional hardware controls through the host helper.
+Standalone Docker checks HTTP availability as well as serving the catalog and bookmarks. Its checks run inside the container, so use a reachable hostname or a container network address for the probe. Add `-f compose.history.yaml` after the base Compose file to enable persistent outage history. For a source build, use `docker compose -f compose.yaml -f compose.history.yaml up -d --build`. For the released image, use `compose.release.yaml` as the base file and set `DASHBOARD_IMAGE`. The override mounts the writable `dashboard-state` volume at `/app/state`. It retains ongoing incidents and 24 hours of completed incidents across restarts. Without the volume, the standalone mode keeps current availability in memory. The Ansible profile adds persistent outage and host history, Docker metrics and discovery, and optional hardware controls through the host helper.
 
 ### Image releases
 

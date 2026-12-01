@@ -13,11 +13,13 @@ docker compose up -d --build
 
 Open <http://localhost:8080/>. To publish another local port, set `DASHBOARD_PORT=8081` when running Compose. Set `DASHBOARD_BIND` to a trusted interface address for remote access. Manage external access and authentication through your network or reverse proxy.
 
+Run `python3 dashboard_config.py dashboard.json` to validate your file. The example points to the bundled JSON Schema for editor suggestions.
+
 The JSON file controls the title, favicon, service groups, card order and bookmarks. Group names are customizable. Cards take a `name`, optional `url`, `description` and `icon`. Bookmarks require `name` and `url`. URLs must be absolute HTTP(S) addresses you can open in your browser. Use the icon's filename without `.png`. Unknown icons fall back to Docker.
 
 After editing the file, use `docker compose up -d --force-recreate` to load it, including when your editor replaces the file atomically.
 
-The standalone image also checks HTTP(S) availability and latency from inside the container. Use `siteMonitor` to override a card’s URL for checks or set it to `false` to skip a check. Current availability and outage times are kept in memory. A separately deployed host helper adds persistent history, Docker discovery and metrics, and host status. Pi 5 hardware also requires the Pi 5 build profile and host device permissions, configured by the repository's Ansible role.
+The standalone image also checks HTTP(S) availability and latency from inside the container. Use `siteMonitor` to override a card’s URL, set it to `false` to skip a check, or set an object with `url`, `expectedStatuses`, `timeoutSeconds` and `failureThreshold`. The dashboard shows the HTTP result separately from Docker state when host metrics are available. Standalone outage history is optional. Add `-f compose.history.yaml` after the base Compose file to keep the last 24 hours of completed incidents and ongoing incidents in a SQLite volume. A separately deployed host helper adds persistent history, Docker discovery and metrics, and host status. Pi 5 hardware also requires the Pi 5 build profile and host device permissions, configured by the repository's Ansible role.
 
 ## Use a published image
 

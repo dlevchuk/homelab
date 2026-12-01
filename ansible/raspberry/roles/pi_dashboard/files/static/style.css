@@ -239,8 +239,8 @@ header {
 }
 .service-row {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  grid-template-rows: 26px 17px auto;
+  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-rows: 26px auto auto auto;
   align-items: center;
   gap: 4px 8px;
   padding: 10px 12px;
@@ -289,7 +289,7 @@ a.service-name:hover { text-decoration: underline; }
 }
 .service-usage {
   grid-column: 1 / -1;
-  grid-row: 3;
+  grid-row: 4;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
@@ -308,10 +308,15 @@ a.service-name:hover { text-decoration: underline; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.service-badges {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
 .service-state, .service-check {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: end;
+  max-width: 100%;
   padding: 2px 6px;
   border-radius: 5px;
   background: rgba(255, 214, 0, .08);
@@ -319,8 +324,9 @@ a.service-name:hover { text-decoration: underline; }
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.service-check { max-width: 132px; color: #f2a9a2; background: rgba(255, 82, 82, .1); }
+.service-check { color: #f2a9a2; background: rgba(255, 82, 82, .1); }
 .service-check.available { color: #79dca6; background: rgba(0, 230, 118, .08); }
+.service-check.retrying { color: var(--accent-yellow); background: rgba(255, 214, 0, .08); }
 .service-check.stale { color: #aeb7c0; background: rgba(174, 183, 192, .1); }
 .service-state.running { background: rgba(0, 230, 118, .08); color: var(--accent-green); }
 

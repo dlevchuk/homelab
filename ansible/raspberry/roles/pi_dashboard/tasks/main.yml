@@ -63,6 +63,8 @@
     - Dockerfile
     - pi5_dashboard.py
     - dashboard_config.py
+    - dashboard.schema.json
+    - pi5_dashboard_history.py
     - service_checks.py
     - dashboard.example.json
     - favicon-pi5-v2.png

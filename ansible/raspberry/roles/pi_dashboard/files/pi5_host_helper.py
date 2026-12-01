@@ -72,18 +72,22 @@ def refresh_container_usage():
 
 def refresh_service_checks():
     global service_checks
+    try:
+        previous = history.open_checks()
+    except sqlite3.Error:
+        previous = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
         while True:
             try:
                 _, groups, _ = read_config(CONFIG_FILE)
                 results = check_targets(groups, pool)
                 updated_at = int(time.time())
+                service_checks = stamp_checks(results, previous, updated_at)
+                previous = service_checks
                 try:
-                    started = history.record_checks(results, updated_at)
+                    history.record_checks(service_checks, updated_at)
                 except sqlite3.Error as error:
                     print(f"Service incident history unavailable: {error}", flush=True)
-                    started = {href: check['unavailable_since'] for href, check in service_checks.items()}
-                service_checks = stamp_checks(results, started, updated_at)
             except (OSError, ValueError):
                 pass
             time.sleep(45)

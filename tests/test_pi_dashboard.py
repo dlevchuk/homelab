@@ -3,12 +3,14 @@ import importlib.util
 from pathlib import Path
 import unittest
 import sys
+import socket
+import ssl
 from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ansible/raspberry/roles/pi_dashboard/files/pi5_dashboard.py"
 sys.path.insert(0, str(SCRIPT.parent))
 from dashboard_config import read_groups
-from service_checks import check_targets, stamp_checks
+from service_checks import check_service, check_targets, stamp_checks
 SPEC = importlib.util.spec_from_file_location("pi_dashboard", SCRIPT)
 DASHBOARD = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DASHBOARD)
@@ -63,12 +65,42 @@ class DashboardProfiles(unittest.TestCase):
             {"name": "Disabled", "url": "https://example.org/", "siteMonitor": False},
         ]})
         pool = Mock()
-        pool.map.return_value = [("https://example.net/", {"available": False})]
+        pool.map.return_value = [("https://example.net/", {"available": False, "failure_threshold": 1})]
         checks = check_targets(groups, pool)
         self.assertEqual(dict(pool.map.call_args.args[1]), {
-            "https://example.com/": "https://example.com/",
-            "https://example.net/": "http://localhost:8081/health",
+            "https://example.com/": ("https://example.com/", {}),
+            "https://example.net/": ("http://localhost:8081/health", {}),
         })
-        self.assertEqual(stamp_checks(checks, {"https://example.net/": 10}, 20)["https://example.net/"], {
-            "available": False, "updated_at": 20, "unavailable_since": 10,
-        })
+        result = stamp_checks(checks, {"https://example.net/": {"unavailable_since": 10}}, 20)
+        self.assertEqual(result["https://example.net/"]["unavailable_since"], 10)
+
+    def test_http_error_kinds_and_expected_status(self):
+        href = "https://example.com/"
+        with patch("service_checks.HTTPSConnection") as connection:
+            request = connection.return_value.request
+            for error, failure in [(socket.gaierror(), "dns"), (TimeoutError(), "timeout"), (ssl.SSLError(), "tls")]:
+                request.side_effect = error
+                _, check = check_service((href, (href, {"timeoutSeconds": 2})))
+                self.assertEqual(check["failure"], failure)
+                self.assertFalse(check["available"])
+                connection.assert_called_with("example.com", None, timeout=2)
+            request.side_effect = None
+            connection.return_value.getresponse.return_value.status = 403
+            self.assertTrue(check_service((href, (href, {})))[1]["available"])
+            self.assertEqual(check_service((href, (href, {"expectedStatuses": [200]})))[1]["failure"], "http")
+
+    def test_outage_waits_for_threshold_and_recovers_on_success(self):
+        result = {"available": False, "failure_threshold": 2}
+        first = stamp_checks({"site": result}, {}, 10)
+        self.assertTrue(first["site"]["available"])
+        self.assertIsNone(first["site"]["unavailable_since"])
+        second = stamp_checks({"site": result}, first, 55)
+        self.assertFalse(second["site"]["available"])
+        self.assertEqual(second["site"]["unavailable_since"], 10)
+        recovery = stamp_checks({"site": {**result, "available": True}}, second, 100)
+        self.assertTrue(recovery["site"]["available"])
+        self.assertEqual(recovery["site"]["failures"], 0)
+
+    def test_invalid_monitor_reports_group_card_and_field(self):
+        with self.assertRaisesRegex(ValueError, r"services.*Tools.*Example.*siteMonitor.failureThreshold"):
+            read_groups({"Tools": [{"name": "Example", "url": "https://example.com/", "siteMonitor": {"failureThreshold": True}}]})

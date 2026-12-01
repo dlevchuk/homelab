@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DB_PATH = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/pi5-dashboard-host")) / "monitoring.sqlite3"
+DB_PATH = Path(os.environ.get("DASHBOARD_STATE_DIR") or os.environ.get("STATE_DIRECTORY", "/var/lib/pi5-dashboard-host")) / "monitoring.sqlite3"
 RETENTION_SECONDS = 24 * 3600
 
 
@@ -56,10 +56,18 @@ def record_checks(results, checked_at):
                 )
             else:
                 conn.execute("INSERT OR IGNORE INTO service_incidents (href, started_at) VALUES (?, ?)",
-                             (href, checked_at))
+                             (href, result.get("unavailable_since") or checked_at))
         conn.execute("DELETE FROM service_incidents WHERE ended_at < ?",
                      (checked_at - RETENTION_SECONDS,))
         return dict(conn.execute("SELECT href, started_at FROM service_incidents WHERE ended_at IS NULL"))
+
+
+def open_checks():
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        return {
+            href: {"unavailable_since": started}
+            for href, started in conn.execute("SELECT href, started_at FROM service_incidents WHERE ended_at IS NULL")
+        }
 
 
 def recent_incidents(now):

@@ -1,4 +1,5 @@
 {
+  "$schema": "./dashboard.schema.json",
   "title": "Raspberry Pi Dashboard",
   "favicon": "raspberry-pi",
   "sensors": false,

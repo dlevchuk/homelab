@@ -386,7 +386,9 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     row.append(description);
   }
   const monitor = service?.href && service.siteMonitor !== false;
-  if (container && !monitor) {
+  const badges = document.createElement('div');
+  badges.className = 'service-badges';
+  if (container) {
     const status = document.createElement('span');
     const unhealthy = container.status.includes('(unhealthy)');
     const starting = container.status.includes('(health: starting)');
@@ -395,21 +397,33 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
       paused: 'Paused', restarting: 'Restarting', dead: 'Failed', missing: 'Missing',
     };
     status.className = 'service-state' + (container.state === 'running' && !unhealthy && !starting ? ' running' : '');
-    status.textContent = unhealthy ? 'Failed' : starting ? 'Starting' : labels[container.state] ?? container.state;
+    status.textContent = 'Docker · ' + (unhealthy ? 'Unhealthy' : starting ? 'Starting' : labels[container.state] ?? container.state);
     status.title = container.status;
-    row.append(status);
+    badges.append(status);
   }
   if (monitor) {
     const label = document.createElement('span');
     const stale = checksFailed || !check || Date.now() / 1000 - check.updated_at > 120;
-    label.className = 'service-check' + (stale ? ' stale' : check.available ? ' available' : '');
-    const result = check?.available ? 'Available · ' + check.latency_ms + ' ms' : 'Unavailable';
-    label.textContent = check ? result : 'Awaiting check';
-    if (stale && check) label.textContent = result + ' · ' + formatSampleTime(check.updated_at);
+    const causes = {
+      dns: 'DNS error', timeout: 'Timed out', tls: 'TLS error',
+      connection: 'Connection failed', protocol: 'Invalid response',
+      http: 'Unexpected status',
+    };
+    const retrying = check?.available && Boolean(check.failure);
+    label.className = 'service-check' + (stale ? ' stale' : retrying ? ' retrying' : check.available ? ' available' : '');
+    const failure = check?.failure === 'http'
+      ? String(check.status) + ' · ' + causes.http
+      : causes[check?.failure] ?? 'Unavailable';
+    const result = retrying ? failure + ' · Retrying'
+      : check?.available ? 'Available · ' + check.latency_ms + ' ms' : failure;
+    label.textContent = 'HTTP · ' + (check ? result : 'Awaiting check');
+    if (stale && check) label.textContent += ' · ' + formatSampleTime(check.updated_at);
     if (check) label.dataset.checkedAt = check.updated_at;
-    label.title = label.textContent + (check?.status ? ' · HTTP ' + check.status : '');
-    row.append(label);
+    label.title = label.textContent + (check?.status && check.failure !== 'http' ? ' · HTTP ' + check.status : '');
+    if (retrying) label.title += ' (' + check.failures + '/' + check.failure_threshold + ' failed checks)';
+    badges.append(label);
   }
+  if (badges.childElementCount) row.append(badges);
   const usage = document.createElement('div');
   usage.className = 'service-usage';
   for (const [label, value] of [
@@ -571,10 +585,12 @@ function updateAvailabilitySummary(links, checks) {
   const now = Date.now() / 1000;
   const fresh = [...links].filter(([href]) => checks?.[href] && now - checks[href].updated_at <= 120);
   const unavailable = fresh.filter(([href]) => !checks[href].available);
-  const available = fresh.length - unavailable.length;
+  const retrying = fresh.filter(([href]) => checks[href].available && checks[href].failure).length;
+  const available = fresh.length - unavailable.length - retrying;
   const unknown = links.size - fresh.length;
   const text = fresh.length
-    ? 'Available ' + available + ' of ' + links.size + (unknown ? ' · No recent data — ' + unknown : '')
+    ? 'Available ' + available + ' of ' + links.size + (retrying ? ' · Retrying — ' + retrying : '') +
+      (unknown ? ' · No recent data — ' + unknown : '')
     : 'No recent availability data';
   summary.closest('.availability-overview').classList.toggle('stale', !fresh.length);
   if (summary.textContent !== text) summary.textContent = text;
