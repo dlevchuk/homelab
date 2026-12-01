@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, call
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'ansible/raspberry/roles/pi5_dashboard/files/pi5_dashboard.py'
+SCRIPT = Path(__file__).resolve().parents[1] / 'ansible/raspberry/roles/pi_dashboard/files/pi5_dashboard.py'
 
 
 class LedCommands(unittest.TestCase):

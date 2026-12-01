@@ -131,13 +131,13 @@
         showStats: true
 {% endif %}
 
-{% if 'raspberry_pi5' in group_names and enable_pi5_dashboard | default(false) | bool %}
+{% if enable_pi_dashboard | default(false) | bool and pi_dashboard_sensors | default(false) | bool %}
     - Pi 5 Sensors:
         icon: raspberry-pi
-        href: http://{{ app_host }}:{{ pi5_dashboard_port | default(8080) }}/sensors
+        href: http://{{ app_host }}:{{ pi_dashboard_port | default(8080) }}/sensors
         description: {{ local_description("Sensors and GPIO pinout", "Датчики та схема GPIO") }}
         server: my-docker
-        container: pi5-dashboard
+        container: {{ pi_dashboard_instance }}
         showStats: true
 {% endif %}
 

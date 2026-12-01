@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Raspberry Pi 5</title>
-  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon-pi5-v3.ico"><link rel="apple-touch-icon" href="/favicon-pi5-v2.png">
+  <title>__DASHBOARD_TITLE__</title>
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico"><link rel="apple-touch-icon" href="/favicon.png">
   <link rel="stylesheet" href="/static/pinout.css">
 <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -12,13 +12,13 @@
 
   <header>
     <div class="header-title">
-      <h1>Raspberry Pi 5</h1>
+      <h1>__DASHBOARD_TITLE__</h1>
       <span class="badge" id="connection-status" role="status" __HARDWARE_HIDDEN__>Updating…</span>
     </div>
 
     <nav class="dashboard-nav" aria-label="Dashboard pages">
       <a href="/" __SERVICES_CURRENT__>Services</a>
-      <a href="/sensors" __HARDWARE_CURRENT__>Sensors & Pins</a>
+      __SENSORS_NAV__
     </nav>
   </header>
 
@@ -32,17 +32,9 @@
       </details>
     </div>
     <p class="power-note" id="services-status" role="status">Loading…</p>
-    <section class="service-section" aria-labelledby="infrastructure-title">
-      <h2 id="infrastructure-title">Infrastructure</h2>
-      <ul class="service-list" id="infrastructure"></ul>
-    </section>
-    <section class="service-section" aria-labelledby="applications-title">
-      <h2 id="applications-title">Applications</h2>
-      <ul class="service-list" id="applications"></ul>
-    </section>
     <aside class="dashboard-widgets">
       <section class="host-section" aria-labelledby="resources-title">
-        <h2 id="resources-title">Pi 5 Status</h2>
+        <h2 id="resources-title">Host Status</h2>
         <div class="host-card">
           <dl class="resource-list">
             <div class="resource-tile">

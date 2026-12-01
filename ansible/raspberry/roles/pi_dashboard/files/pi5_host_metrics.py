@@ -31,7 +31,7 @@ def read_uptime_seconds():
     return int(float(Path("/proc/uptime").read_text().split()[0]))
 
 
-def read_metrics():
+def read_metrics(include_pins=True):
     # CPU temperature
     cpu_temp = None
     try:
@@ -82,7 +82,7 @@ def read_metrics():
         throttled = out.replace("throttled=", "").strip()
     except: pass
 
-    return {"gpio": get_gpio_status(), "cpu_temp": cpu_temp,
+    return {"gpio": get_gpio_status() if include_pins else {}, "cpu_temp": cpu_temp,
             "fan_state": fan_state, "fan_pwm": fan_pwm, "fan_rpm": fan_rpm,
             "uptime": uptime_str, "throttled": throttled}
 

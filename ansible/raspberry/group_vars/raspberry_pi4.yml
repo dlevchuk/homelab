@@ -3,6 +3,13 @@ homepage_allowed_hosts: "raspberrypi.tail72e9f.ts.net:3005"
 homepage_title: "Raspberry Pi 4"
 homepage_color: slate
 
+enable_pi_dashboard: true
+pi_dashboard_title: Raspberry Pi 4
+pi_dashboard_port: 3005
+pi_dashboard_favicon: favicon-pi4
+pi_dashboard_replace_homepage: true
+enable_homepage: false
+
 enable_uptime_kuma: true
 
 # Dozzle hub lives here, pi5 runs only the agent

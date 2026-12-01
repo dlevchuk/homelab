@@ -17,3 +17,4 @@
   when:
     - item.0.managed | default(true) | bool
     - not (item.1.enabled | bool)
+    - item.1.name != 'homepage' or not (pi_dashboard_replace_homepage | default(false) | bool)

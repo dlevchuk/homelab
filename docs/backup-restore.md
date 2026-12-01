@@ -49,7 +49,7 @@ Do not leave a freshly deployed empty stack running unattended for weeks: the ne
 ## GitHub mirrors on Pi 4
 
 Gitea runs on Pi 4 with SQLite. Connect to Tailscale and select
-**Gitea** under **Applications** in Homepage or open
+**Gitea** under **Applications** in the Pi 4 dashboard or open
 [Gitea directly](http://raspberrypi.tail72e9f.ts.net:3030/).
 
 On the initial setup screen, keep SQLite and create the administrator

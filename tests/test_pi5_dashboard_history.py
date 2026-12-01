@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 SCRIPT = (Path(__file__).resolve().parents[1]
-          / "ansible/raspberry/roles/pi5_dashboard/files/pi5_dashboard_history.py")
+          / "ansible/raspberry/roles/pi_dashboard/files/pi5_dashboard_history.py")
 spec = importlib.util.spec_from_file_location("pi5_dashboard_history", SCRIPT)
 history = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(history)

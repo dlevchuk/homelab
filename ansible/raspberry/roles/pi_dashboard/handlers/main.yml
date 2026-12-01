@@ -1,12 +1,8 @@
 ---
-- name: Restart pi5-dashboard-host
+- name: Restart dashboard host helper
   ansible.builtin.systemd:
-    name: pi5-dashboard-host
+    name: "{{ pi_dashboard_instance }}-host"
     state: restarted
-
-- name: Reload dashboard units
-  ansible.builtin.systemd:
-    daemon_reload: true
 
 - name: Restart pi5-led-mqtt
   ansible.builtin.systemd:

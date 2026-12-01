@@ -8,7 +8,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler
 from unittest.mock import Mock
 
-SCRIPT = Path(__file__).resolve().parents[1] / 'ansible/raspberry/roles/pi5_dashboard/files/pi5_host_helper.py'
+SCRIPT = Path(__file__).resolve().parents[1] / 'ansible/raspberry/roles/pi_dashboard/files/pi5_host_helper.py'
 
 
 class HostHelper(unittest.TestCase):
@@ -17,7 +17,7 @@ class HostHelper(unittest.TestCase):
         handler = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'Handler')
         self.command = Mock()
         self.metrics = Mock(return_value={'fan_rpm': 1200})
-        namespace = dict(BaseHTTPRequestHandler=BaseHTTPRequestHandler, json=json,
+        namespace = dict(PI5_HARDWARE=True, BaseHTTPRequestHandler=BaseHTTPRequestHandler, json=json,
                          subprocess=Mock(run=self.command, SubprocessError=subprocess.SubprocessError),
                          read_metrics=self.metrics, container_sample=42, container_sample_stale=False, container_usage={'live': {'cpu': '2.4%', 'memory': '30MiB', 'rx': '12kB', 'tx': '4kB'}})
         exec(compile(ast.Module(body=[handler], type_ignores=[]), str(SCRIPT), 'exec'), namespace)
@@ -43,6 +43,11 @@ class HostHelper(unittest.TestCase):
     def test_command_failure_is_reported(self):
         self.command.side_effect = subprocess.CalledProcessError(1, 'fan')
         self.request({'mode':'auto'}).reply.assert_called_with({'error':'Fan control unavailable'},503)
+
+    def test_fan_is_disabled_on_services_only_host(self):
+        with unittest.mock.patch.dict(self.handler.do_POST.__globals__, PI5_HARDWARE=False):
+            self.request({'mode': 'on'}).reply.assert_called_with({'error': 'Not found'}, 404)
+        self.command.assert_not_called()
 
     def test_status_has_no_hardware_side_effect(self):
         request=Mock(path='/status')

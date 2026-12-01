@@ -15,7 +15,9 @@ from http.server import BaseHTTPRequestHandler
 import pi5_dashboard_history as history
 from pi5_host_metrics import read_cpu_times, read_host_usage, read_metrics
 
-SOCKET = '/run/pi5-dashboard-host/api.sock'
+SOCKET = os.environ.get('DASHBOARD_HOST_SOCKET', '/run/pi5-dashboard-host/api.sock')
+SERVICES_FILE = Path(os.environ.get('DASHBOARD_SERVICES_FILE', '/opt/pi5-dashboard/services.json'))
+PI5_HARDWARE = os.environ.get('DASHBOARD_PI5_HARDWARE', '1') == '1'
 container_usage = {}
 container_sample = None
 container_sample_stale = False
@@ -99,13 +101,15 @@ def refresh_service_checks():
     with ThreadPoolExecutor(max_workers=4) as pool:
         while True:
             try:
-                groups = json.loads(Path('/opt/pi5-dashboard/services.json').read_text())
+                groups = json.loads(SERVICES_FILE.read_text())
                 targets = {}
                 for group in groups:
                     for entries in group.values():
                         for entry in entries or []:
                             for service in entry.values():
                                 href = service.get('href', '')
+                                if service.get('siteMonitor') is False:
+                                    continue
                                 url = service.get('siteMonitor') or href
                                 if href and url.startswith(('http://', 'https://')):
                                     targets[href] = url
@@ -132,7 +136,7 @@ def refresh_service_checks():
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/status':
-            self.reply(read_metrics())
+            self.reply(read_metrics() if PI5_HARDWARE else read_metrics(include_pins=False))
         elif self.path == '/resources':
             try:
                 samples = history.recent_resources(int(time.time()))
@@ -165,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({'error': 'Not found'}, 404)
 
     def do_POST(self):
-        if self.path != '/fan':
+        if not PI5_HARDWARE or self.path != '/fan':
             self.reply({'error': 'Not found'}, 404)
             return
         try:

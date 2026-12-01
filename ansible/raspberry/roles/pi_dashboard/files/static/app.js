@@ -338,9 +338,15 @@ function serviceRow(name, service, container, icons, check, checksFailed) {
     'dozzle-agent': 'dozzle',
     'portainer_agent': 'portainer',
     'beszel-agent': 'beszel',
+    'pi-dashboard': 'raspberry-pi',
+    'pi5-dashboard': 'raspberry-pi',
+    'homepage': 'homepage',
+    'homeassistant': 'home-assistant',
+    'speedtest': 'speedtest-tracker',
   };
   const iconKey = service?.icon ?? container?.name;
-  const iconName = iconAliases[iconKey] ?? iconKey;
+  const configuredIcon = iconAliases[iconKey] ?? iconKey;
+  const iconName = icons.has(configuredIcon) ? configuredIcon : 'docker';
   const initial = document.createElement('span');
   initial.className = 'service-icon';
   initial.setAttribute('aria-hidden', 'true');
@@ -380,7 +386,8 @@ function serviceRow(name, service, container, icons, check, checksFailed) {
     description.title = service.description;
     row.append(description);
   }
-  if (container && !service?.href) {
+  const monitor = service?.href && service.siteMonitor !== false;
+  if (container && !monitor) {
     const status = document.createElement('span');
     const unhealthy = container.status.includes('(unhealthy)');
     const starting = container.status.includes('(health: starting)');
@@ -393,7 +400,7 @@ function serviceRow(name, service, container, icons, check, checksFailed) {
     status.title = container.status;
     row.append(status);
   }
-  if (service?.href) {
+  if (monitor) {
     const label = document.createElement('span');
     const stale = checksFailed || !check || Date.now() / 1000 - check.updated_at > 120;
     label.className = 'service-check' + (stale ? ' stale' : check.available ? ' available' : '');
@@ -430,7 +437,7 @@ function renderBookmarks(groups) {
     const heading = document.createElement('h3');
     heading.textContent = title;
     const list = document.createElement('ul');
-    for (const entry of entries) {
+    for (const entry of entries ?? []) {
       for (const [name, [bookmark]] of Object.entries(entry)) {
         const item = document.createElement('li');
         const link = document.createElement('a');
@@ -498,7 +505,7 @@ async function updateHostResources() {
   status.closest('.host-card').classList.toggle('data-stale', stale);
   status.hidden = !stale;
   status.textContent = lastHostUpdate
-    ? 'Stale data · ' + formatSampleTime(lastHostUpdate) : 'Pi 5 metrics unavailable';
+    ? 'Stale data · ' + formatSampleTime(lastHostUpdate) : 'Host metrics unavailable';
   if (Array.isArray(sample?.history)) renderHostHistory(sample.history);
   if (!data) return;
   const uptime = data?.uptime_seconds;
@@ -594,6 +601,23 @@ function showServiceFreshness(status, stale) {
     ? 'Stale container data · ' + formatSampleTime(lastContainerUpdate) : 'Container metrics unavailable';
   document.querySelectorAll('.service-section').forEach(section => section.classList.toggle('data-stale', stale));
 }
+function renderServiceGroups(groups) {
+  const widgets = servicesPage.querySelector('.dashboard-widgets');
+  servicesPage.style.setProperty('--service-columns', Math.min(groups.size + 1, 3));
+  servicesPage.querySelectorAll('.service-section').forEach(section => section.remove());
+  for (const [name, rows] of groups) {
+    const section = document.createElement('section');
+    section.className = 'service-section';
+    section.setAttribute('aria-label', name);
+    const heading = document.createElement('h2');
+    heading.textContent = name;
+    const list = document.createElement('ul');
+    list.className = 'service-list';
+    list.append(...rows);
+    section.append(heading, list);
+    widgets.before(section);
+  }
+}
 async function updateServices() {
   if (servicesBusy) return;
   servicesBusy = true;
@@ -601,7 +625,7 @@ async function updateServices() {
   try {
     const response = await fetch('/api/services', {signal: AbortSignal.timeout(5000)});
     if (!response.ok) throw new Error(response.status);
-    const {groups, containers, bookmarks, icons, checks, incidents, container_sample} = await response.json();
+    const {groups, containers, bookmarks, icons, checks, incidents, container_sample, discover_containers, hidden_containers} = await response.json();
     if (containers !== null) lastContainers = containers;
     if (container_sample?.updated_at) lastContainerUpdate = container_sample.updated_at;
     if (checks !== null) lastChecks = checks;
@@ -610,23 +634,32 @@ async function updateServices() {
     const byName = new Map((lastContainers ?? []).map(container => [container.name, container]));
     const listedContainers = new Set();
     serviceLinks = new Map();
+    const rowsByGroup = new Map();
     for (const group of groups) {
       for (const [name, entries] of Object.entries(group)) {
-        const rows = entries.flatMap(entry => Object.entries(entry).map(([title, service]) => {
-          if (service.href) serviceLinks.set(service.href, title);
-          const container = byName.get(service.container);
-          if (container) listedContainers.add(container.name);
-          const missing = containers !== null && service.container && !container;
-          return serviceRow(title, service, missing ? {state: 'missing', status: 'Container missing'} : container, availableIcons, lastChecks?.[service.href], checks === null);
-        }));
-        document.getElementById(name.toLowerCase()).replaceChildren(...rows);
+        const rows = rowsByGroup.get(name) ?? [];
+        for (const entry of entries ?? []) {
+          for (const [title, service] of Object.entries(entry)) {
+            if (service.href && service.siteMonitor !== false) serviceLinks.set(service.href, title);
+            const container = byName.get(service.container);
+            if (container) listedContainers.add(container.name);
+            const missing = containers !== null && service.container && !container;
+            rows.push(serviceRow(title, service, missing ? {state: 'missing', status: 'Container missing'} : container,
+                                 availableIcons, lastChecks?.[service.href], checks === null));
+          }
+        }
+        rowsByGroup.set(name, rows);
       }
     }
-    for (const container of lastContainers ?? []) {
-      if (listedContainers.has(container.name)) continue;
-      const section = /[-_]agent$/.test(container.name) ? 'infrastructure' : 'applications';
-      document.getElementById(section).append(serviceRow(container.name, null, container, availableIcons));
+    if (discover_containers) {
+      for (const container of lastContainers ?? []) {
+        if (listedContainers.has(container.name) || hidden_containers.includes(container.name)) continue;
+        const group = /[-_]agent$/.test(container.name) ? 'Infrastructure' : 'Applications';
+        if (!rowsByGroup.has(group)) rowsByGroup.set(group, []);
+        rowsByGroup.get(group).push(serviceRow(container.name, null, container, availableIcons));
+      }
     }
+    renderServiceGroups(rowsByGroup);
     updateAvailabilitySummary(serviceLinks, checks);
     renderIncidentJournal(serviceLinks, incidents);
     showServiceFreshness(status, containers === null || !container_sample?.updated_at ||

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Raspberry Pi 5 Hardware Sensors & Pinout Web Dashboard
+Raspberry Pi service dashboard with optional Pi 5 hardware controls
 Controls:
 - 🌀 Active Cooler SC1148 (PWM GPIO 18, TACH GPIO 23)
 - 🔔 MH-FMD Buzzer (GPIO 24)
@@ -10,6 +10,7 @@ Controls:
 """
 
 import os
+from html import escape
 from pathlib import Path
 import sys
 import time
@@ -22,6 +23,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
+
+TITLE = os.environ.get("DASHBOARD_TITLE", "Raspberry Pi")
+SENSORS = os.environ.get("DASHBOARD_SENSORS", "0") == "1"
+PI5_HARDWARE = os.environ.get("DASHBOARD_PI5_HARDWARE", "0") == "1"
+FAVICON = os.environ.get("DASHBOARD_FAVICON", "raspberry-pi")
+DISCOVER_CONTAINERS = os.environ.get("DASHBOARD_DISCOVER_CONTAINERS", "1") == "1"
+HIDDEN_CONTAINERS = json.loads(os.environ.get("DASHBOARD_HIDDEN_CONTAINERS", "[]"))
 
 SERVICE_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
 
@@ -348,10 +356,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if not SENSORS and parsed.path in ("/sensors", "/sensors/"):
+            self.send_error(404)
+            return
         if parsed.path in ("/", "/index.html", "/sensors", "/sensors/"):
             sensors = parsed.path.startswith("/sensors")
             current = 'aria-current="page"'
             page = (HTML_TEMPLATE
+                    .replace("__DASHBOARD_TITLE__", escape(TITLE))
+                    .replace("__SENSORS_NAV__", '<a href="/sensors" __HARDWARE_CURRENT__>Sensors & Pins</a>' if SENSORS else "")
                     .replace("__SERVICES_HIDDEN__", "hidden" if sensors else "")
                     .replace("__HARDWARE_HIDDEN__", "" if sensors else "hidden")
                     .replace("__SERVICES_CURRENT__", "" if sensors else current)
@@ -360,7 +373,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
-            self.wfile.write(page.encode("utf-8"))
+            if self.command != "HEAD":
+                self.wfile.write(page.encode("utf-8"))
         elif parsed.path in STATIC_TYPES:
             asset = parsed.path.rsplit("/", 1)[1]
             source = STATIC_DIR / asset
@@ -378,11 +392,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
-        elif parsed.path.startswith("/icons/") or parsed.path in ("/favicon-pi5-v2.png", "/favicon-pi5-v3.ico", "/favicon.ico"):
+        elif parsed.path.startswith("/icons/") or parsed.path in ("/favicon-pi5-v2.png", "/favicon-pi5-v3.ico", "/favicon.ico", "/favicon.png"):
             if parsed.path.startswith("/icons/"):
                 icon = SERVICE_ICONS.get(parsed.path.removeprefix("/icons/").removesuffix(".png"))
+            elif parsed.path.startswith("/favicon-pi5-"):
+                icon = Path(__file__).with_name(parsed.path[1:])
             else:
-                icon = Path(__file__).with_name("favicon-pi5-v3.ico" if parsed.path.endswith(".ico") else "favicon-pi5-v2.png")
+                name = "favicon-pi5-v2" if FAVICON == "favicon-pi5-v3" and parsed.path.endswith(".png") else FAVICON
+                icon = Path(__file__).with_name(Path(name).name + Path(parsed.path).suffix)
+                if not icon.is_file():
+                    icon = SERVICE_ICONS.get(FAVICON) or SERVICE_ICONS["raspberry-pi"]
             if icon is None:
                 self.send_error(404)
                 return
@@ -390,10 +409,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "image/x-icon" if icon.suffix == ".ico" else "image/png")
             self.send_header("Content-Length", str(len(content)))
-            self.send_header("Cache-Control", "no-cache" if parsed.path == "/favicon.ico" else "public, max-age=86400")
+            self.send_header("Cache-Control", "no-cache" if parsed.path.startswith("/favicon.") else "public, max-age=86400")
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(content)
+        elif parsed.path == "/api/health":
+            try:
+                host_request("GET", "/status")
+            except (OSError, ValueError, http.client.HTTPException):
+                self._json({"ok": False}, 503)
+            else:
+                self._json({"ok": True})
         elif parsed.path == "/api/services":
             groups = json.loads(Path(__file__).with_name("services.json").read_text())
             try:
@@ -407,7 +433,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             bookmarks = json.loads(Path(__file__).with_name("bookmarks.json").read_text())
             self._json({"groups": groups, "containers": container_sample.pop("containers"),
                         "container_sample": container_sample, **availability,
-                        "bookmarks": bookmarks, "icons": sorted(SERVICE_ICONS)})
+                        "bookmarks": bookmarks, "icons": sorted(SERVICE_ICONS),
+                        "discover_containers": DISCOVER_CONTAINERS, "hidden_containers": HIDDEN_CONTAINERS})
         elif parsed.path == "/api/resources":
             try:
                 self._json(host_request("GET", "/resources"))
@@ -437,6 +464,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         global auto_alarm_enabled
         parsed = urlparse(self.path)
+        if not PI5_HARDWARE:
+            self._json({"ok": False, "error": "Hardware controls disabled"}, status=404)
+            return
         if (parsed.path.startswith("/api/buzzer/") or parsed.path == "/api/alarm_mode") and gpio_req is None:
             self._json({"ok": False, "error": "GPIO unavailable"}, status=503)
             return
@@ -535,14 +565,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     server = ThreadingHTTPServer(("0.0.0.0", PORT), DashboardHandler)
-    print(f"[Dashboard] Starting Pi 5 Sensor & Pinout Dashboard on http://0.0.0.0:{PORT}")
+    print(f"[Dashboard] Starting {TITLE} Dashboard on http://0.0.0.0:{PORT}")
     try:
-        init_hardware()
-        try:
-            turn_leds_off()
-        except OSError:
-            pass
-        threading.Thread(target=pir_monitor_thread, daemon=True).start()
+        if PI5_HARDWARE:
+            init_hardware()
+            try:
+                turn_leds_off()
+            except OSError:
+                pass
+            threading.Thread(target=pir_monitor_thread, daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass

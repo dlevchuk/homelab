@@ -94,7 +94,7 @@ header {
   align-items: start;
 }
 @media (min-width: 780px) {
-  .services-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .services-grid { grid-template-columns: repeat(var(--service-columns, 3), minmax(0, 1fr)); }
 }
 #services-status, .availability-overview { grid-column: 1 / -1; }
 .availability-overview {

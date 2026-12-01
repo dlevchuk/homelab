@@ -1,9 +1,10 @@
-"""Persistent host samples and service outages for the Pi 5 dashboard."""
+"""Persistent host samples and service outages for the Raspberry Pi dashboard."""
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DB_PATH = Path("/var/lib/pi5-dashboard-host/monitoring.sqlite3")
+DB_PATH = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/pi5-dashboard-host")) / "monitoring.sqlite3"
 RETENTION_SECONDS = 24 * 3600
 
 
