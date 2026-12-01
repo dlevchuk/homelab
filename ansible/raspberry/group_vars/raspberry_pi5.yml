@@ -66,6 +66,7 @@ enable_pi_dashboard: true
 pi_dashboard_instance: pi5-dashboard
 pi_dashboard_title: Raspberry Pi 5
 pi_dashboard_port: 8080
+pi_dashboard_network_mode: host
 pi_dashboard_sensors: true
 pi_dashboard_pi5_hardware: true
 pi_dashboard_favicon: favicon-pi5-v3

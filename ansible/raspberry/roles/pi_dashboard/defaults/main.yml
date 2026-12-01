@@ -5,6 +5,7 @@ pi_dashboard_title: Raspberry Pi
 pi_dashboard_port: 8080
 pi_dashboard_state_dir: "/var/lib/{{ pi_dashboard_instance }}/state"
 pi_dashboard_bind: 0.0.0.0
+pi_dashboard_network_mode: bridge
 pi_dashboard_sensors: false
 pi_dashboard_pi5_hardware: false
 pi_dashboard_favicon: raspberry-pi

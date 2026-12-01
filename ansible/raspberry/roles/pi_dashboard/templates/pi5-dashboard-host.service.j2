@@ -10,7 +10,6 @@ RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=DASHBOARD_HOST_SOCKET=/run/{{ pi_dashboard_instance }}-host/api.sock
-Environment=DASHBOARD_CONFIG=/opt/{{ pi_dashboard_instance }}/config/dashboard.json
 Environment=DASHBOARD_PI5_HARDWARE={{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}
 WorkingDirectory=/opt/{{ pi_dashboard_instance }}-host
 ExecStart=/usr/bin/python3 /opt/{{ pi_dashboard_instance }}-host/pi5_host_helper.py

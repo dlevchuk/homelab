@@ -106,21 +106,13 @@ class DashboardProfiles(unittest.TestCase):
             read_groups({"Tools": [{"name": "Example", "url": "https://example.com/", "siteMonitor": {"failureThreshold": True}}]})
 
 
-    def test_host_poll_does_not_count_same_http_sample_twice(self):
-        payload = {"checks": {"site": {"available": False, "failure_threshold": 2}}, "sampled_at": 100.5}
+    def test_host_poll_only_records_each_resource_sample_once(self):
         resources = {"resources": {"updated_at": 101, "cpu_percent": 2, "ram": {"used": 5, "total": 10}}, "stale": False}
-
-        def request(method, path):
-            return payload if path == "/checks" else resources
-
-        with patch.multiple(DASHBOARD, HISTORY_ENABLED=True, service_checks={}, host_resources={}), \
-             patch.object(DASHBOARD, "host_request", side_effect=request), \
-             patch.object(DASHBOARD.history, "record_checks") as incidents, \
+        with patch.multiple(DASHBOARD, HISTORY_ENABLED=True, host_resources={}), \
+             patch.object(DASHBOARD, "host_request", return_value=resources) as request, \
              patch.object(DASHBOARD.history, "record_resources") as samples, \
              patch.object(DASHBOARD.time, "sleep", side_effect=[None, InterruptedError]):
             with self.assertRaises(InterruptedError):
-                DASHBOARD.refresh_host_monitoring({})
-            self.assertTrue(DASHBOARD.service_checks["site"]["available"])
-            self.assertEqual(DASHBOARD.service_checks["site"]["failures"], 1)
-            incidents.assert_called_once()
+                DASHBOARD.refresh_host_resources()
+            self.assertEqual([call.args for call in request.call_args_list], [("GET", "/resources")] * 2)
             samples.assert_called_once_with(101, 2, 50)

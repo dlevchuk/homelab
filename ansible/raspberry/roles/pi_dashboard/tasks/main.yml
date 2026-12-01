@@ -5,6 +5,7 @@
       - pi_dashboard_instance is match('^[a-z0-9][a-z0-9-]*$')
       - pi_dashboard_port | int > 0
       - pi_dashboard_port | int < 65536
+      - pi_dashboard_network_mode in ['bridge', 'host']
       - not (pi_dashboard_sensors | bool) or (pi_dashboard_pi5_hardware | bool)
     fail_msg: Use a valid instance name and port. Sensors & Pins requires the Pi 5 hardware profile.
 
@@ -104,14 +105,13 @@
     dest: /opt/{{ pi_dashboard_instance }}/config/dashboard.json
     mode: "0644"
   register: dashboard_config
-  notify: Restart dashboard host helper
 
 - name: Copy host helper sources
   ansible.builtin.copy:
     src: "{{ item }}"
     dest: "/opt/{{ pi_dashboard_instance }}-host/{{ item }}"
     mode: "0644"
-  loop: [dashboard_config.py, service_checks.py, pi5_host_helper.py, pi5_host_metrics.py]
+  loop: [pi5_host_helper.py, pi5_host_metrics.py]
   notify: Restart dashboard host helper
 
 - name: Deploy host helper service
@@ -242,10 +242,10 @@
 
 - name: Confirm the host helper serves telemetry without writing history
   ansible.builtin.uri:
-    url: http://localhost/checks
+    url: http://localhost/resources
     unix_socket: "/run/{{ pi_dashboard_instance }}-host/api.sock"
   register: dashboard_helper
-  until: dashboard_helper.status == 200 and 'sampled_at' in dashboard_helper.json
+  until: dashboard_helper.status == 200 and 'resources' in dashboard_helper.json and 'history' not in dashboard_helper.json
   retries: 6
   delay: 2
   when: not ansible_check_mode
@@ -313,9 +313,11 @@
       DASHBOARD_HOST_SOCKET: /run/dashboard-host/api.sock
       DASHBOARD_CONFIG: /etc/dashboard/dashboard.json
       DASHBOARD_STATE_DIR: /app/state
+      DASHBOARD_BIND: "{{ pi_dashboard_bind if pi_dashboard_network_mode == 'host' else '0.0.0.0' }}"
+      DASHBOARD_PORT: "{{ (pi_dashboard_port if pi_dashboard_network_mode == 'host' else 8080) | string }}"
       DASHBOARD_PI5_HARDWARE: "{{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}"
-    published_ports:
-      - "{{ pi_dashboard_bind }}:{{ pi_dashboard_port }}:8080"
+    network_mode: "{{ pi_dashboard_network_mode }}"
+    published_ports: "{{ [] if pi_dashboard_network_mode == 'host' else [pi_dashboard_bind ~ ':' ~ pi_dashboard_port ~ ':8080'] }}"
     log_driver: json-file
     log_options:
       max-size: 10m

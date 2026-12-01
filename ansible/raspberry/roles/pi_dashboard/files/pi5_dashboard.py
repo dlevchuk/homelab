@@ -27,6 +27,7 @@ from dashboard_config import read_config
 import pi5_dashboard_history as history
 from service_checks import check_targets, stamp_checks
 
+BIND = os.environ.get("DASHBOARD_BIND", "0.0.0.0")
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
 
 CONFIG_FILE = os.environ.get("DASHBOARD_CONFIG", Path(__file__).with_name("dashboard.example.json"))
@@ -56,7 +57,7 @@ def record_service_sample(results, previous, checked_at):
     return checks
 
 
-def refresh_standalone_checks(previous):
+def refresh_service_checks(previous):
     global service_checks
     with ThreadPoolExecutor(max_workers=4) as pool:
         while True:
@@ -65,18 +66,10 @@ def refresh_standalone_checks(previous):
             time.sleep(45)
 
 
-def refresh_host_monitoring(previous):
-    global service_checks, host_resources
-    last_check = last_resource = None
+def refresh_host_resources():
+    global host_resources
+    last_resource = None
     while True:
-        try:
-            payload = host_request("GET", "/checks")
-            sampled_at = payload["sampled_at"]
-            if sampled_at is not None and sampled_at != last_check:
-                service_checks = previous = record_service_sample(payload["checks"], previous, sampled_at)
-                last_check = sampled_at
-        except (OSError, ValueError, KeyError, http.client.HTTPException):
-            pass
         try:
             host_resources = host_request("GET", "/resources")
             sample = host_resources["resources"]
@@ -638,11 +631,12 @@ def main():
         except sqlite3.Error as error:
             raise SystemExit(f"Cannot open dashboard history at {history.DB_PATH}: {error}") from error
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), DashboardHandler)
-    print(f"[Dashboard] Starting {TITLE} Dashboard on http://0.0.0.0:{PORT}")
+    server = ThreadingHTTPServer((BIND, PORT), DashboardHandler)
+    print(f"[Dashboard] Starting {TITLE} Dashboard on http://{BIND}:{PORT}")
     try:
-        monitor = refresh_host_monitoring if HOST_SOCKET else refresh_standalone_checks
-        threading.Thread(target=monitor, args=(previous,), daemon=True, name="monitoring").start()
+        threading.Thread(target=refresh_service_checks, args=(previous,), daemon=True, name="service-checks").start()
+        if HOST_SOCKET:
+            threading.Thread(target=refresh_host_resources, daemon=True, name="host-resources").start()
         if PI5_HARDWARE:
             init_hardware()
             try:

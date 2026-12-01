@@ -6,21 +6,16 @@ import socketserver
 import subprocess
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler
-from dashboard_config import read_config
-from service_checks import check_targets
 from pi5_host_metrics import read_cpu_times, read_host_usage, read_metrics
 
 SOCKET = os.environ.get('DASHBOARD_HOST_SOCKET', '/run/pi5-dashboard-host/api.sock')
-CONFIG_FILE = os.environ.get('DASHBOARD_CONFIG', '/opt/pi5-dashboard/config/dashboard.json')
 PI5_HARDWARE = os.environ.get('DASHBOARD_PI5_HARDWARE', '1') == '1'
 container_usage = {}
 container_sample = None
 container_sample_stale = False
 host_usage = None
 host_sample_stale = False
-service_checks = {"checks": {}, "sampled_at": None}
 
 
 def refresh_container_usage():
@@ -63,27 +58,12 @@ def refresh_container_usage():
         time.sleep(15)
 
 
-def refresh_service_checks():
-    global service_checks
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        while True:
-            try:
-                _, groups, _ = read_config(CONFIG_FILE)
-                results = check_targets(groups, pool)
-                service_checks = {"checks": results, "sampled_at": time.time()}
-            except (OSError, ValueError):
-                pass
-            time.sleep(45)
-
-
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/status':
             self.reply(read_metrics() if PI5_HARDWARE else read_metrics(include_pins=False))
         elif self.path == '/resources':
             self.reply({'resources': host_usage, 'stale': host_sample_stale})
-        elif self.path == '/checks':
-            self.reply(service_checks)
         elif self.path == '/containers':
             try:
                 result = subprocess.run(
@@ -147,7 +127,6 @@ if __name__ == '__main__':
     if os.path.exists(SOCKET):
         os.unlink(SOCKET)
     threading.Thread(target=refresh_container_usage, daemon=True, name='docker-stats').start()
-    threading.Thread(target=refresh_service_checks, daemon=True, name='service-checks').start()
     with Server(SOCKET, Handler) as server:
         os.chmod(SOCKET, 0o660)
         server.serve_forever()

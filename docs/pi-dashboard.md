@@ -27,12 +27,13 @@ Set these values in inventory group or host variables and apply the `pi_dashboar
 | `pi_dashboard_title`, `pi_dashboard_favicon` | Page title and favicon stem. The repository supplies numbered Pi 4 and Pi 5 favicons and a generic Raspberry Pi logo. |
 | `pi_dashboard_state_dir` | Host directory mounted at `/app/state` for the container database. |
 | `pi_dashboard_bind`, `pi_dashboard_port` | Host IPv4 address and HTTP port. The default bind is `0.0.0.0`. The dashboard relies on network access controls. |
+| `pi_dashboard_network_mode` | Docker networking mode. Pi 4 uses `bridge`. Pi 5 uses `host` to reach the Tailscale HTTPS endpoint for Hermes. In host mode the app listens directly on the configured host address and port. |
 | `pi_dashboard_sensors` | Show **Sensors & Pins** and serve `/sensors`. The current wiring view is designed for the Pi 5 hardware profile. |
 | `pi_dashboard_pi5_hardware` | Enable the RP1, SPI, fan, and LED MQTT integration for the wired Pi 5. Leave disabled on services-only hosts. The Pi 5 hardware API remains available to Home Assistant when only the tab is hidden. |
 | `pi_dashboard_discover_containers`, `pi_dashboard_hidden_containers` | Enable discovery and omit selected unlisted Docker container names. |
 | `pi_dashboard_services`, `pi_dashboard_bookmarks` | Override the generated catalogs with grouped lists of cards or bookmarks. Defaults use the role’s catalog templates and service flags. |
 
-Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that directory read-only in Docker. The web app and host helper read the same file. The helper gathers telemetry and performs HTTP checks from the host network. The container alone records history. Edit inventory variables on managed hosts and reapply the role. The JSON controls the content, and the role still controls listening addresses, hardware permissions and the local socket.
+Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that directory read-only in Docker. The web app and host helper read the same file. The container performs HTTP checks and records history. The helper supplies live host and Docker data and optional hardware controls. Edit inventory variables on managed hosts and reapply the role. The JSON controls the content, and the role still controls listening addresses, hardware permissions and the local socket.
 
 ```json
 {
