@@ -200,6 +200,21 @@ automation:
              and fresh.get('is_outage_now') is sameas false
              and fresh.get('next_shutdown_at') == scheduled
              and 240 < start - as_timestamp(now()) <= 300 }}
+      - alias: Require agreement when Energy Monitor has a fresh schedule
+        condition: template
+        value_template: >-
+          {% set start = as_datetime(scheduled) %}
+          {% set local_now = now().astimezone(start.tzinfo) %}
+          {% set day = 'today' if start.date() == local_now.date() else 'tomorrow' %}
+          {% set monitor = 'binary_sensor.chernigivska_cherga_5_1_outage_now' %}
+          {% set source = 'binary_sensor.chernigivska_cherga_5_1_source_responding' %}
+          {% set age = as_timestamp(local_now) - as_timestamp(state_attr(source, 'last_success'), 0) %}
+          {% set has_schedule = is_state(source, 'on') and 0 <= age <= 900
+                                and has_value(monitor) and state_attr(monitor, 'group') == '5.1'
+                                and state_attr(monitor, day) is not none %}
+          {{ not has_schedule or
+             (is_state(monitor, 'off') and
+              as_timestamp(states('sensor.chernigivska_cherga_5_1_next_outage'), 0) == as_timestamp(start)) }}
       - action: shell_command.pi5_poweroff
 
 shell_command:
