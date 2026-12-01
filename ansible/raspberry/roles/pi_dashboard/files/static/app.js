@@ -444,29 +444,56 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
   return row;
 }
 
-function renderBookmarks(groups) {
-  const blocks = groups.flatMap(group => Object.entries(group).map(([title, entries]) => {
-    const block = document.createElement('div');
-    block.className = 'bookmark-group';
-    const heading = document.createElement('h3');
-    heading.textContent = title;
-    const list = document.createElement('ul');
-    for (const entry of entries ?? []) {
-      for (const [name, [bookmark]] of Object.entries(entry)) {
-        const item = document.createElement('li');
-        const link = document.createElement('a');
-        link.href = bookmark.href;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = name;
-        item.append(link);
-        list.append(item);
+let bookmarksSignature;
+
+function renderBookmarks(groups, icons) {
+  const signature = JSON.stringify([groups, [...icons]]);
+  if (signature === bookmarksSignature) return;
+  bookmarksSignature = signature;
+  const root = document.getElementById('dashboard-bookmarks');
+  const expanded = new Map([...root.querySelectorAll('details')].map(group => [group.dataset.group, group.open]));
+  const pinned = document.createElement('ul');
+  pinned.className = 'bookmark-pinned';
+  pinned.setAttribute('aria-label', 'Pinned bookmarks');
+  const sections = [];
+
+  for (const group of groups) {
+    for (const [title, entries] of Object.entries(group)) {
+      const section = document.createElement('details');
+      section.className = 'bookmark-group';
+      section.dataset.group = title;
+      section.open = expanded.get(title) ?? sections.length === 0;
+      const heading = document.createElement('summary');
+      heading.textContent = title;
+      const list = document.createElement('ul');
+
+      for (const entry of entries ?? []) {
+        for (const [name, [bookmark]] of Object.entries(entry)) {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = bookmark.href;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          if (bookmark.pinned && icons.has(bookmark.icon)) {
+            const icon = document.createElement('img');
+            icon.src = '/icons/' + encodeURIComponent(bookmark.icon) + '.png';
+            icon.alt = '';
+            icon.width = icon.height = 14;
+            link.append(icon);
+          }
+          link.append(name);
+          item.append(link);
+          (bookmark.pinned ? pinned : list).append(item);
+        }
+      }
+      if (list.childElementCount) {
+        section.append(heading, list);
+        sections.push(section);
       }
     }
-    block.append(heading, list);
-    return block;
-  }));
-  document.getElementById('dashboard-bookmarks').replaceChildren(...blocks);
+  }
+
+  root.replaceChildren(...(pinned.childElementCount ? [pinned] : []), ...sections);
 }
 
 function formatSampleTime(seconds) {
@@ -648,7 +675,7 @@ async function updateServices() {
     if (container_sample?.updated_at) lastContainerUpdate = container_sample.updated_at;
     if (checks !== null) lastChecks = checks;
     const availableIcons = new Set(icons);
-    renderBookmarks(bookmarks);
+    renderBookmarks(bookmarks, availableIcons);
     const byName = new Map((lastContainers ?? []).map(container => [container.name, container]));
     const listedContainers = new Set();
     serviceLinks = new Map();

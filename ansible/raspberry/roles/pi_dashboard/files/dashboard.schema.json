@@ -38,7 +38,8 @@
     },
     "bookmark": {
       "$ref": "#/$defs/card",
-      "required": ["url"]
+      "required": ["url"],
+      "properties": {"pinned": {"type": "boolean", "default": false}}
     },
     "service": {
       "$ref": "#/$defs/card",

@@ -47,6 +47,8 @@ def read_groups(groups, *, bookmarks=False):
             for field in ("description", "icon", "container"):
                 if field in entry and not isinstance(entry[field], str):
                     raise ValueError(f"{path}.{field}: expected a string")
+            if bookmarks and "pinned" in entry and type(entry["pinned"]) is not bool:
+                raise ValueError(f"{path}.pinned: expected a boolean")
             if "url" in card:
                 entry["href"] = http_url(card["url"], f"{path}.url")
             elif bookmarks:

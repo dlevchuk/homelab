@@ -214,19 +214,28 @@ header {
 .host-summary dt { color: #aac7b8; font-size: 11px; }
 .host-summary dd { margin-top: 4px; overflow-wrap: anywhere; }
 .host-summary small { font-size: 10px; white-space: nowrap; }
-.bookmark-group + .bookmark-group { margin-top: 12px; }
-.bookmark-group h3 { color: var(--text-dim); font-size: 12px; margin-bottom: 4px; }
-.bookmark-group ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
-.bookmark-group a {
-  display: inline-block;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+.bookmark-group { border-top: 1px solid var(--border); }
+.bookmark-group summary { padding: 8px 0; cursor: pointer; font-size: 13px; }
+.bookmark-group ul, .bookmark-pinned { list-style: none; }
+.bookmark-group ul { display: grid; gap: 4px; padding: 0 0 8px 15px; }
+.bookmark-pinned { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
+.bookmark-group a, .bookmark-pinned a {
   color: var(--text);
-  font-size: 13px;
   text-decoration: none;
+  overflow-wrap: anywhere;
+  font-size: 13px;
 }
-.bookmark-group a:hover { text-decoration: underline; }
+.bookmark-group a { display: block; color: var(--text-dim); padding: 3px 0; }
+.bookmark-pinned a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: #253644;
+  border-radius: 6px;
+}
+.bookmark-pinned a:hover, .bookmark-group a:hover { text-decoration: underline; }
+.bookmark-pinned img { object-fit: contain; }
 .service-section > h2, .host-section > h2, .sensor-column > h2 {
   font-size: 14px;
   line-height: 20px;
