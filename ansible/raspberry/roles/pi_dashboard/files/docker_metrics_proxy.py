@@ -3,6 +3,8 @@ import http.client
 import os
 from pathlib import Path
 import re
+import signal
+import sys
 import socketserver
 from http.server import BaseHTTPRequestHandler
 
@@ -50,6 +52,7 @@ class Server(socketserver.ThreadingUnixStreamServer):
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     path = Path("/run/docker-metrics/api.sock")
     path.unlink(missing_ok=True)
     with Server(str(path), Handler) as server:
