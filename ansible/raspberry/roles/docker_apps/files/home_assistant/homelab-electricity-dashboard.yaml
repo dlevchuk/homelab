@@ -99,10 +99,10 @@ views:
       - type: grid
         cards:
           - type: heading
-            heading: Planned outages · Pi Zero
+            heading: Planned outages · Group 5.1
             icon: mdi:transmission-tower-off
           - type: tile
-            entity: sensor.pi_zero_outage_schedule
+            entity: sensor.outage_mirror_schedule
             name: Schedule status
             grid_options:
               columns: 12
@@ -127,6 +127,37 @@ views:
             grid_options:
               columns: 6
               rows: 1
+          - type: markdown
+            title: Schedule cross-check · Group 5.1
+            grid_options:
+              columns: 12
+              rows: auto
+            content: |
+              {% set zero = 'sensor.outage_mirror_schedule' %}
+              {% set monitor = 'binary_sensor.chernigivska_cherga_5_1_outage_now' %}
+              {% set source = 'binary_sensor.chernigivska_cherga_5_1_source_responding' %}
+              {% set age = as_timestamp(now()) - as_timestamp(state_attr(source, 'last_success'), 0) %}
+              {% if not has_value(zero) or is_state(zero, 'Schedule stale or unavailable')
+                    or not has_value(monitor) or not is_state(source, 'on') or not 0 <= age <= 900 %}
+              **Comparison unavailable** · waiting for fresh data from both sources.
+              {% else %}
+              {% set zero_active = is_state(zero, 'Scheduled outage active') %}
+              {% set monitor_active = is_state(monitor, 'on') %}
+              {% set zero_next = as_timestamp(state_attr(zero, 'next_shutdown_at'), none) %}
+              {% set monitor_next = as_timestamp(states('sensor.chernigivska_cherga_5_1_next_outage'), none) %}
+              {% if zero_active != monitor_active or (not zero_active and zero_next != monitor_next) %}
+              **Schedules differ**
+              {% elif zero_active %}
+              **Both sources show an active outage**
+              {% elif zero_next %}
+              **Both sources agree on the next outage**
+              {% else %}
+              **Neither source lists a next outage**
+              {% endif %}
+
+              - **Schedule mirror** · {{ 'Outage active' if zero_active else (zero_next | timestamp_custom('%d %b, %H:%M', true) if zero_next else 'No next outage') }}
+              - **Ukraine Energy Monitor** · {{ 'Outage active' if monitor_active else (monitor_next | timestamp_custom('%d %b, %H:%M', true) if monitor_next else 'No next outage') }}
+              {% endif %}
       - type: grid
         cards:
           - type: heading

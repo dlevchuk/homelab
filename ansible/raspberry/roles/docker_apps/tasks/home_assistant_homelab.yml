@@ -21,10 +21,10 @@
 
 - name: Install and validate Home Assistant homelab configuration
   block:
-    - name: Install the package and dashboard
+    - name: Install the package and dashboards
       ansible.builtin.copy:
-        src: "home_assistant/{{ item }}"
-        dest: "{{ docker_dir }}/homeassistant/config/{{ item }}"
+        src: "{{ item if item.startswith('/') else 'home_assistant/' ~ item }}"
+        dest: "{{ docker_dir }}/homeassistant/config/{{ item | basename }}"
         owner: "{{ docker_user }}"
         group: "{{ docker_user }}"
         mode: "0644"
@@ -32,6 +32,9 @@
       loop:
         - homelab-package.yaml
         - homelab-electricity-dashboard.yaml
+        - homelab-fuel-dashboard.yaml
+        - homelab_outage_schedule.py
+        - "{{ role_path }}/../thermal_cam/files/outage_slots.py"
       register: docker_apps_ha_files
 
     - name: Enable the homelab package

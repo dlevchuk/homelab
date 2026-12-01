@@ -1,0 +1,176 @@
+views:
+  - title: Car
+    path: diesel
+    icon: mdi:gas-station
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: history-graph
+            title: Diesel price history · 7 days
+            hours_to_show: 168
+            grid_options:
+              columns: full
+              rows: 4
+            entities:
+              - entity: sensor.autotrans_dp
+                name: Autotrans
+                color: "#56B4E9"
+              - entity: sensor.bvs_dp_2
+                name: BVS
+                color: "#E69F00"
+              - entity: sensor.klo_dp_2
+                name: KLO
+                color: "#68C479"
+              - entity: sensor.marshal_dp_2
+                name: Marshal
+                color: "#E47CB4"
+              - entity: sensor.okko_dp_2
+                name: OKKO
+                color: "#9D8CFF"
+              - entity: sensor.parallel_dp
+                name: Parallel
+                color: "#F0805A"
+              - entity: sensor.socar_dp_2
+                name: SOCAR
+                color: "#38C6B6"
+              - entity: sensor.ukrnafta_dp
+                name: UKRNAFTA
+                color: "#D6CF52"
+              - entity: sensor.upg_dp_2
+                name: UPG
+                color: "#6593F5"
+              - entity: sensor.wog_dp_2
+                name: WOG
+                color: "#DC6672"
+              - entity: sensor.brsm_nafta_dp
+                name: БРСМ-Нафта
+                color: "#B9C2D1"
+      - type: grid
+        cards:
+          - type: heading
+            heading: Diesel prices
+            icon: mdi:gas-station
+          - type: markdown
+            grid_options:
+              columns: 12
+              rows: auto
+            content: |
+              {%- set army_plus = {
+                'autotrans': '−4 UAH/L',
+                'okko': '−6 UAH/L',
+                'parallel': '−2 UAH/L for EURO diesel',
+                'ukrnafta': 'up to −5 UAH/L for Euro 5 diesel',
+                'wog': '−6 UAH/L'
+              } -%}
+              {%- set prices = namespace(rows=[]) -%}
+              {%- for entity in integration_entities('ukraine_fuel_prices') -%}
+                {%- set name = state_attr(entity, 'friendly_name') or '' -%}
+                {%- set network = state_attr(entity, 'provider') -%}
+                {%- set price = states(entity) | float(none) -%}
+                {%- if name.endswith(' ДП') and network and price is not none and price > 0
+                       and not state_attr(entity, 'stale') -%}
+                  {%- set prices.rows = prices.rows + [{'network': network, 'price': price}] -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {% if prices.rows -%}
+              {% for row in prices.rows | sort(attribute='network') | sort(attribute='price') | unique(attribute='network') -%}
+              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }} · [Map](https://www.google.com/maps/search/?api=1&query={{ (row.network ~ ' gas station near me') | urlencode }}){% if row.network | lower in army_plus %}<br><small><ha-icon icon="mdi:tag-outline"></ha-icon> Army+ · {{ army_plus[row.network | lower] }}</small>{% endif %}
+              {% endfor %}
+
+              _Network prices may differ at individual stations. Check current [Army+ Pluses terms](https://aplus.mod.gov.ua/znyzhky-dlia-viiskovykh-plusy) in the app._
+              {%- else -%}
+              No current diesel prices.
+              {%- endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Before you drive
+            icon: mdi:road-variant
+          - type: markdown
+            title: Road weather
+            grid_options:
+              columns: 6
+              rows: auto
+            content: |
+              {% set hourly = state_attr('sensor.car_road_forecast', 'hourly') %}
+              {% set start = states('sensor.car_road_forecast') | int(0) %}
+              {% if hourly and 0 <= as_timestamp(now()) - start < 7200 and
+                    hourly.temperature_2m | reject('none') | list and hourly.visibility | reject('none') | list
+                    and hourly.wind_gusts_10m | reject('none') | list %}
+              - <ha-icon icon="mdi:thermometer"></ha-icon> **{{ hourly.temperature_2m | reject("none") | min }} °C** minimum
+              - <ha-icon icon="mdi:snowflake"></ha-icon> **{{ hourly.snowfall | reject("none") | sum | round(1) }} cm** snow
+              - <ha-icon icon="mdi:weather-fog"></ha-icon> **{{ ((hourly.visibility | reject("none") | min) / 1000) | round(1) }} km** minimum visibility
+              - <ha-icon icon="mdi:weather-windy"></ha-icon> **{{ (hourly.wind_gusts_10m | reject("none") | max) | round }} km/h** peak gusts
+
+              {% if hourly.weather_code | select('in', [56, 57, 66, 67]) | list %}
+              **Freezing rain or drizzle possible.**
+              {% endif %}
+              _Next 6 hours · [Open-Meteo](https://open-meteo.com/)_
+              {% else %}
+              Road forecast unavailable.
+              {% endif %}
+          - type: markdown
+            title: Ukrhydrometcenter
+            show_empty: false
+            grid_options:
+              columns: 6
+              rows: auto
+            content: |
+              {%- for entity in integration_entities('ukr_hmc') -%}
+                {%- if entity.startswith('weather.') and has_value(entity) -%}
+              - **{{ state_attr(entity, 'friendly_name') or 'Weather' }}**
+                  {%- set temperature = state_attr(entity, 'temperature') %}
+                  {%- if temperature is not none %} · {{ temperature }} {{ state_attr(entity, 'temperature_unit') or '°C' }}{% endif %} · {{ states(entity) | replace('-', ' ') | capitalize }}
+                  {%- set humidity = state_attr(entity, 'humidity') -%}
+                  {%- set wind = state_attr(entity, 'wind_speed') -%}
+                  {%- if humidity is not none or wind is not none -%}
+              <br><small>
+                    {%- if humidity is not none %}Humidity {{ humidity }}%{% endif -%}
+                    {%- if humidity is not none and wind is not none %} · {% endif -%}
+                    {%- if wind is not none %}Wind {{ wind }} {{ state_attr(entity, 'wind_speed_unit') or '' }}{% endif -%}
+              </small>
+                  {%- endif -%}
+              {{ '\n' }}
+                {%- endif -%}
+              {%- endfor -%}
+          - type: button
+            name: Traffic map
+            icon: mdi:traffic-light-outline
+            icon_height: 24px
+            tap_action:
+              action: url
+              url_path: https://www.waze.com/live-map/
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: heading
+            heading: Documents and insurance
+            icon: mdi:card-account-details-outline
+          - type: button
+            name: Check insurance
+            icon: mdi:shield-check-outline
+            icon_height: 24px
+            tap_action:
+              action: url
+              url_path: https://mtsbu.ua/index.php/avtocivilka/perevirka-chinnosti-polisu
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: button
+            name: Driver's Cabinet
+            icon: mdi:card-account-details-outline
+            icon_height: 24px
+            tap_action:
+              action: url
+              url_path: https://e-driver.mvs.gov.ua/e_service/my_e_services/
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - input_datetime.car_insurance_expiry
+              - input_boolean.car_insurance_reminder

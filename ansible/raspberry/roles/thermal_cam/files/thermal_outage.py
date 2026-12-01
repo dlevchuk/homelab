@@ -8,7 +8,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from outage_slots import outage_ranges
+from outage_slots import CHERNIHIV_SCHEDULE_URL, outage_ranges
 
 REC_DIR = os.environ.get("THERMAL_REC_DIR", os.path.expanduser("~/thermal_recordings"))
 
@@ -204,23 +204,24 @@ def fetch_energy_html(url):
     return ""
 
 
-CHERNIHIV_SCHEDULE_URL = (
-    "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA"
-    "/main/data/Chernihivoblenergo.json"
-)
 CHERNIHIV_OUTAGE_GROUP = os.environ.get("THERMAL_CHERNIHIV_OUTAGE_GROUP", "").strip()
 
 
 def fetch_chernihiv_periods(now, group):
-    day_key = str(int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()))
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    tomorrow = midnight + timedelta(days=1)
+    group_key = f"GPV{group}"
     with urllib.request.urlopen(CHERNIHIV_SCHEDULE_URL, timeout=15) as response:
-        slots = json.load(response)["fact"]["data"][day_key][f"GPV{group}"]
-    midnight = datetime.combine(now.date(), datetime.min.time())
-    return [
+        days = json.load(response)["fact"]["data"]
+    slots = days[str(int(midnight.timestamp()))][group_key]
+    tomorrow_slots = days.get(str(int(tomorrow.timestamp())), {}).get(group_key)
+    periods = [
         ((midnight + timedelta(minutes=30 * start)).strftime("%H:%M"),
          (midnight + timedelta(minutes=30 * end)).strftime("%H:%M"))
         for start, end in outage_ranges(slots)
     ]
+    starts_at_midnight = bool(tomorrow_slots and any(start == 0 for start, _ in outage_ranges(tomorrow_slots)))
+    return periods, tomorrow.isoformat() if starts_at_midnight else None
 
 
 def _outage_cache_valid(cache_key, today, now_ts):
@@ -263,6 +264,14 @@ def _recompute_outage_status(cached, now):
     data["is_outage_now"] = any(p["status"] == "active" for p in periods)
     data["active_period"] = next((p for p in periods if p["status"] == "active"), None)
     data["next_outage"] = next((p for p in periods if p["status"] == "upcoming"), None)
+    next_period = data["next_outage"]
+    if data["is_outage_now"]:
+        data["next_shutdown_at"] = None
+    elif next_period:
+        start = datetime.strptime(next_period["start_time"], "%H:%M").time()
+        data["next_shutdown_at"] = datetime.combine(now.date(), start, now.tzinfo).isoformat()
+    else:
+        data["next_shutdown_at"] = data.get("tomorrow_midnight_outage")
     data["now_time"] = now.strftime("%H:%M")
     data["now_hour_fraction"] = round(now.hour + now.minute / 60.0 + now.second / 3600.0, 2)
     return data
@@ -294,10 +303,11 @@ def fetch_outage_data(lat, lon, custom_target="", force_refresh=False, *, record
         geo = reverse_geocode_location(lat, lon)
         display_name = geo.get("display_name", "")
 
+        tomorrow_midnight_outage = None
         if CHERNIHIV_OUTAGE_GROUP and urllib.parse.urlsplit(url).hostname == "chernigiv.energy-ua.info":
             url = CHERNIHIV_SCHEDULE_URL
             try:
-                span_matches = fetch_chernihiv_periods(now, CHERNIHIV_OUTAGE_GROUP)
+                span_matches, tomorrow_midnight_outage = fetch_chernihiv_periods(now, CHERNIHIV_OUTAGE_GROUP)
                 fetch_ok = True
             except (OSError, KeyError, TypeError, ValueError) as exc:
                 print(f"[Outage] Chernihiv JSON unavailable: {exc}", file=sys.stderr)
@@ -320,7 +330,7 @@ def fetch_outage_data(lat, lon, custom_target="", force_refresh=False, *, record
                 OUTAGE_CACHE["timestamp"] = now_ts
             save_outage_cache()
             print("[Outage] Fetch failed, keeping previous good cache")
-            return _recompute_outage_status(prev_good, now)
+            return {**_recompute_outage_status(prev_good, now), "refresh_failed": True}
 
         outages = []
 
@@ -353,6 +363,8 @@ def fetch_outage_data(lat, lon, custom_target="", force_refresh=False, *, record
 
         base_data = {
             "ok": fetch_ok,
+            "refresh_failed": not fetch_ok,
+            "tomorrow_midnight_outage": tomorrow_midnight_outage,
             "location": loc_name,
             "display_name": display_name,
             "coords": {"lat": lat, "lon": lon},

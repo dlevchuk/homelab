@@ -1,5 +1,10 @@
 """Decode the provider's 24 hourly flags into half-hour outage ranges."""
 
+CHERNIHIV_SCHEDULE_URL = (
+    "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA"
+    "/main/data/Chernihivoblenergo.json"
+)
+
 OUTAGE_HALVES = {
     "yes": (False, False),
     "no": (True, True),

@@ -30,7 +30,7 @@ For a published image, use `compose.release.yaml` as the base and set `DASHBOARD
 
 ## Diagnostics and custom icons
 
-Open **Diagnostics** to check the loaded configuration, SQLite write access, Docker connectivity and the latest probes. If startup fails before the dashboard can serve the page, run `docker compose logs dashboard` for the configuration or database error.
+Open the **Diagnostics** dialog from the dashboard header to check the loaded configuration, SQLite write access, Docker connectivity and the latest probes. If startup fails before the dashboard can serve the page, run `docker compose logs dashboard` for the configuration or database error.
 
 Put PNGs in an `icons/` directory beside the Compose file, and set the card or pinned bookmark's `icon` to the filename without `.png`. Start with `docker compose -f compose.yaml -f compose.icons.yaml up -d`. Use `compose.release.yaml` as the base if that is the file used to deploy the released image. Keep the override in later Compose commands and recreate the dashboard when remounting or changing icons. Custom icons override built-in icons with the same name.
 

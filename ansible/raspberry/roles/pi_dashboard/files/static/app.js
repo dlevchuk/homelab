@@ -844,6 +844,10 @@ async function updateDiagnostics() {
   }
 }
 document.getElementById('diagnostics-refresh').addEventListener('click', updateDiagnostics);
+document.getElementById('open-diagnostics').addEventListener('click', () => {
+  document.getElementById('diagnostics-dialog').showModal();
+  updateDiagnostics();
+});
 
 const nav = document.querySelector('.dashboard-nav');
 const servicesPage = document.getElementById('services-page');
@@ -853,19 +857,15 @@ let pinsRendered = false;
 
 function showPage() {
   const sensors = location.pathname === '/sensors' || location.pathname === '/sensors/';
-  const diagnostics = location.pathname === '/diagnostics';
-  document.getElementById('diagnostics-page').hidden = !diagnostics;
-  servicesPage.hidden = sensors || diagnostics;
+  servicesPage.hidden = sensors;
   hardwarePage.hidden = !sensors;
   document.getElementById('connection-status').hidden = !sensors;
   for (const link of nav.querySelectorAll('a')) {
-    if (link.pathname === (sensors ? '/sensors' : diagnostics ? '/diagnostics' : '/')) link.setAttribute('aria-current', 'page');
+    if (link.pathname === (sensors ? '/sensors' : '/')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   pageTimers.forEach(timer => clearInterval(timer));
-  if (diagnostics) {
-    updateDiagnostics();
-  } else if (sensors) {
+  if (sensors) {
     if (!pinsRendered) {
       renderPinout();
       pinsRendered = true;
