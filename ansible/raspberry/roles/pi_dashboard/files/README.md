@@ -17,4 +17,14 @@ The JSON file controls the title, favicon, service groups, card order and bookma
 
 After editing the file, use `docker compose up -d --force-recreate` to load it, including when your editor replaces the file atomically.
 
-The standalone image serves the catalog and bookmarks. A separately deployed host helper enables HTTP availability checks, Docker discovery and metrics, and host history. Pi 5 hardware also requires the Pi 5 build profile and host device permissions, configured by the repository's Ansible role.
+The standalone image also checks HTTP(S) availability and latency from inside the container. Use `siteMonitor` to override a card’s URL for checks or set it to `false` to skip a check. Current availability and outage times are kept in memory. A separately deployed host helper adds persistent history, Docker discovery and metrics, and host status. Pi 5 hardware also requires the Pi 5 build profile and host device permissions, configured by the repository's Ansible role.
+
+## Use a published image
+
+With a released image, keep only `compose.release.yaml` and your `dashboard.json`:
+
+```sh
+DASHBOARD_IMAGE=ghcr.io/dlevchuk/pi-dashboard:v1.0.0 docker compose -f compose.release.yaml up -d
+```
+
+Replace the example version with a published tag. Registry authentication is needed if the package is private. The image tag selects the matching Linux platform on AMD64 and ARM64. For configuration changes, use the same image variable and add `--force-recreate`.

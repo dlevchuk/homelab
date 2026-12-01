@@ -68,7 +68,13 @@ Group and card order follow the file. Use `siteMonitor` on a service to check a 
 
 Copy the role's `files/` directory as the Docker build context, or share the portable ZIP. The bundle includes the Dockerfile, Compose file, application, example JSON, favicons and static assets. Start with `cp dashboard.example.json dashboard.json` followed by `docker compose up -d --build`. The default published address is `127.0.0.1:8080`. See the [standalone instructions](../ansible/raspberry/roles/pi_dashboard/files/README.md) for port overrides and configuration reload.
 
-Standalone Docker provides the catalog and bookmarks without Ansible. The managed profile adds HTTP checks, Docker metrics and discovery, host history, and optional hardware controls through the host helper. The standalone container can be built without the Pi 5 GPIO libraries. For distribution as a prebuilt image, the next step is a multi-architecture release and Compose that refers to the image tag.
+Standalone Docker checks HTTP availability as well as serving the catalog and bookmarks. Its checks run inside the container, so use a reachable hostname or a container network address for the probe. Current availability and outage start times reset when the standalone container stops. The Ansible profile adds persistent outage and host history, Docker metrics and discovery, and optional hardware controls through the host helper.
+
+### Image releases
+
+The `Dashboard image` workflow builds and smoke-tests Linux AMD64 and ARM64 on pull requests that change the portable application. To publish, tag a commit already merged to `main` with `dashboard-vMAJOR.MINOR.PATCH`. The workflow uploads both tested images and publishes one multi-platform tag, for example `ghcr.io/dlevchuk/pi-dashboard:v1.0.0`. Package access is managed in GHCR.
+
+Recipients of a published image need only `compose.release.yaml` and `dashboard.json`. Set `DASHBOARD_IMAGE` to the published tag. The source-based Compose build remains available.
 
 ## Runtime and data
 

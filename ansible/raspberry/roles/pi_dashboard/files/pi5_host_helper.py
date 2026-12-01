@@ -8,11 +8,10 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from http.client import HTTPConnection, HTTPSConnection, HTTPException
-from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler
 import pi5_dashboard_history as history
 from dashboard_config import read_config
+from service_checks import check_targets, stamp_checks
 from pi5_host_metrics import read_cpu_times, read_host_usage, read_metrics
 
 SOCKET = os.environ.get('DASHBOARD_HOST_SOCKET', '/run/pi5-dashboard-host/api.sock')
@@ -71,63 +70,20 @@ def refresh_container_usage():
         time.sleep(15)
 
 
-def check_service(target):
-    href, url = target
-    started = time.monotonic()
-    status = None
-    try:
-        address = urlsplit(url)
-        connection_type = HTTPSConnection if address.scheme == 'https' else HTTPConnection
-        connection = connection_type(address.hostname, address.port, timeout=3)
-        try:
-            path = address.path or '/'
-            if address.query:
-                path += '?' + address.query
-            connection.request('GET', path)
-            status = connection.getresponse().status
-        finally:
-            connection.close()
-    except (OSError, HTTPException, ValueError):
-        pass
-    return href, {
-        'available': status is not None and (200 <= status < 400 or status in (401, 403)),
-        'status': status,
-        'latency_ms': round(1000 * (time.monotonic() - started)) if status is not None else None,
-    }
-
-
 def refresh_service_checks():
     global service_checks
     with ThreadPoolExecutor(max_workers=4) as pool:
         while True:
             try:
                 _, groups, _ = read_config(CONFIG_FILE)
-                targets = {}
-                for group in groups:
-                    for entries in group.values():
-                        for entry in entries or []:
-                            for service in entry.values():
-                                href = service.get('href', '')
-                                if service.get('siteMonitor') is False:
-                                    continue
-                                url = service.get('siteMonitor') or href
-                                if href and url.startswith(('http://', 'https://')):
-                                    targets[href] = url
-                results = dict(pool.map(check_service, targets.items()))
+                results = check_targets(groups, pool)
                 updated_at = int(time.time())
                 try:
                     started = history.record_checks(results, updated_at)
                 except sqlite3.Error as error:
                     print(f"Service incident history unavailable: {error}", flush=True)
                     started = {href: check['unavailable_since'] for href, check in service_checks.items()}
-                service_checks = {
-                    href: {
-                        **check,
-                        'updated_at': updated_at,
-                        'unavailable_since': None if check['available'] else (started.get(href) or updated_at),
-                    }
-                    for href, check in results.items()
-                }
+                service_checks = stamp_checks(results, started, updated_at)
             except (OSError, ValueError):
                 pass
             time.sleep(45)

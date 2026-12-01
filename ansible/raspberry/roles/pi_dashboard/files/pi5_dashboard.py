@@ -10,6 +10,7 @@ Controls:
 """
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 import sys
@@ -22,6 +23,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from dashboard_config import read_config
+from service_checks import check_targets, stamp_checks
 
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
 
@@ -35,6 +37,19 @@ FAVICON = CONFIG.get("favicon", "raspberry-pi")
 DOCKER = CONFIG.get("docker", {})
 
 SERVICE_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
+
+
+standalone_checks = {}
+
+
+def refresh_standalone_checks():
+    global standalone_checks
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        while True:
+            results = check_targets(SERVICES, pool)
+            started = {href: check["unavailable_since"] for href, check in standalone_checks.items()}
+            standalone_checks = stamp_checks(results, started, int(time.time()))
+            time.sleep(45)
 
 
 def host_request(method, path, payload=None):
@@ -433,10 +448,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 container_sample = host_request("GET", "/containers")
             except (OSError, ValueError, http.client.HTTPException):
                 container_sample = {"containers": None}
-            try:
-                availability = host_request("GET", "/checks")
-            except (OSError, ValueError, http.client.HTTPException):
-                availability = {"checks": None, "incidents": None}
+            if HOST_SOCKET:
+                try:
+                    availability = host_request("GET", "/checks")
+                except (OSError, ValueError, http.client.HTTPException):
+                    availability = {"checks": None, "incidents": None}
+            else:
+                availability = {"checks": standalone_checks, "incidents": None}
             self._json({"groups": SERVICES, "containers": container_sample.pop("containers"),
                         "container_sample": container_sample, **availability,
                         "bookmarks": BOOKMARKS, "icons": sorted(SERVICE_ICONS),
@@ -574,6 +592,8 @@ def main():
     server = ThreadingHTTPServer(("0.0.0.0", PORT), DashboardHandler)
     print(f"[Dashboard] Starting {TITLE} Dashboard on http://0.0.0.0:{PORT}")
     try:
+        if not HOST_SOCKET:
+            threading.Thread(target=refresh_standalone_checks, daemon=True, name="service-checks").start()
         if PI5_HARDWARE:
             init_hardware()
             try:

@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 SCRIPT = Path(__file__).resolve().parents[1] / "ansible/raspberry/roles/pi_dashboard/files/pi5_dashboard.py"
 sys.path.insert(0, str(SCRIPT.parent))
 from dashboard_config import read_groups
+from service_checks import check_targets, stamp_checks
 SPEC = importlib.util.spec_from_file_location("pi_dashboard", SCRIPT)
 DASHBOARD = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DASHBOARD)
@@ -53,3 +54,21 @@ class DashboardProfiles(unittest.TestCase):
             read_groups(
                 {"Tools": [{"name": "Example", "url": "file:///tmp/example"}]}
             )
+
+
+    def test_http_probes_use_overrides_and_skip_disabled_cards(self):
+        groups = read_groups({"Tools": [
+            {"name": "Default", "url": "https://example.com/"},
+            {"name": "Override", "url": "https://example.net/", "siteMonitor": "http://localhost:8081/health"},
+            {"name": "Disabled", "url": "https://example.org/", "siteMonitor": False},
+        ]})
+        pool = Mock()
+        pool.map.return_value = [("https://example.net/", {"available": False})]
+        checks = check_targets(groups, pool)
+        self.assertEqual(dict(pool.map.call_args.args[1]), {
+            "https://example.com/": "https://example.com/",
+            "https://example.net/": "http://localhost:8081/health",
+        })
+        self.assertEqual(stamp_checks(checks, {"https://example.net/": 10}, 20)["https://example.net/"], {
+            "available": False, "updated_at": 20, "unavailable_since": 10,
+        })

@@ -59,7 +59,16 @@
     src: "{{ item }}"
     dest: "/opt/{{ pi_dashboard_instance }}/{{ item }}"
     mode: "0644"
-  loop: [Dockerfile, pi5_dashboard.py, dashboard_config.py, dashboard.example.json, favicon-pi5-v2.png, favicon-pi5-v3.ico, favicon-pi4.png, favicon-pi4.ico]
+  loop:
+    - Dockerfile
+    - pi5_dashboard.py
+    - dashboard_config.py
+    - service_checks.py
+    - dashboard.example.json
+    - favicon-pi5-v2.png
+    - favicon-pi5-v3.ico
+    - favicon-pi4.png
+    - favicon-pi4.ico
 
 - name: Copy dashboard static assets
   ansible.builtin.copy:
@@ -102,7 +111,7 @@
     src: "{{ item }}"
     dest: "/opt/{{ pi_dashboard_instance }}-host/{{ item }}"
     mode: "0644"
-  loop: [dashboard_config.py, pi5_host_helper.py, pi5_host_metrics.py, pi5_dashboard_history.py]
+  loop: [dashboard_config.py, service_checks.py, pi5_host_helper.py, pi5_host_metrics.py, pi5_dashboard_history.py]
   notify: Restart dashboard host helper
 
 - name: Deploy host helper service

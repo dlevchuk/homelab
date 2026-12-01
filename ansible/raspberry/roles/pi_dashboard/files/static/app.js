@@ -386,7 +386,7 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     description.title = service.description;
     row.append(description);
   }
-  const monitor = hostMonitoring && service?.href && service.siteMonitor !== false;
+  const monitor = service?.href && service.siteMonitor !== false;
   if (container && !monitor) {
     const status = document.createElement('span');
     const unhealthy = container.status.includes('(unhealthy)');
