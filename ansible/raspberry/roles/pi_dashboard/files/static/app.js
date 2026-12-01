@@ -344,7 +344,7 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     'speedtest': 'speedtest-tracker',
   };
   const iconKey = service?.icon ?? container?.name;
-  const configuredIcon = iconAliases[iconKey] ?? iconKey;
+  const configuredIcon = icons.has(iconKey) ? iconKey : iconAliases[iconKey];
   const iconName = icons.has(configuredIcon) ? configuredIcon : 'docker';
   const initial = document.createElement('span');
   initial.className = 'service-icon';
@@ -372,7 +372,7 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     title.rel = "noopener";
     row.classList.add('clickable');
     row.addEventListener('click', event => {
-      if (event.target.closest('a')) return;
+      if (event.target.closest('a, button')) return;
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
       title.click();
@@ -403,7 +403,8 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     badges.append(status);
   }
   if (monitor) {
-    const label = document.createElement('span');
+    const label = document.createElement('button');
+    label.type = 'button';
     const stale = checksFailed || !check || Date.now() / 1000 - check.updated_at > 120;
     const causes = {
       dns: 'DNS error', timeout: 'Timed out', tls: 'TLS error',
@@ -422,6 +423,15 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
     if (check) label.dataset.checkedAt = check.updated_at;
     label.title = label.textContent + (check?.status && check.failure !== 'http' ? ' · HTTP ' + check.status : '');
     if (retrying) label.title += ' (' + check.failures + '/' + check.failure_threshold + ' failed checks)';
+    label.addEventListener('click', () => {
+      document.getElementById('http-details-title').textContent = name;
+      document.getElementById('http-details-content').textContent = [
+        label.title,
+        check ? 'Last check: ' + new Date(check.updated_at * 1000).toLocaleString() : '',
+        check?.unavailable_since ? 'Outage started: ' + new Date(check.unavailable_since * 1000).toLocaleString() : '',
+      ].filter(Boolean).join('\n');
+      document.getElementById('http-details').showModal();
+    });
     badges.append(label);
   }
   if (badges.childElementCount) row.append(badges);
@@ -725,6 +735,107 @@ async function updateServices() {
   }
 }
 
+async function dashboardJSON(path) {
+  const response = await fetch(path, {cache: 'no-store'});
+  if (!response.ok) throw new Error('Request failed');
+  return response.json();
+}
+
+const historyPeriod = document.getElementById('history-period');
+let historyRequest = 0;
+
+async function updateAvailabilityHistory() {
+  const request = ++historyRequest;
+  const output = document.getElementById('history-results');
+  output.textContent = 'Loading…';
+  try {
+    const data = await dashboardJSON('/api/history/' + historyPeriod.value);
+    if (request !== historyRequest) return;
+    if (!data.enabled) {
+      output.textContent = 'Persistent history is disabled.';
+      return;
+    }
+    const services = new Map([...serviceLinks].map(([href, title]) => [href, {title, hours: new Map()}]));
+    for (const [href, hour, checks, up, latency, count] of data.hours ?? []) {
+      services.get(href)?.hours.set(hour, {checks, up, latency, count});
+    }
+    const incidents = new Map((data.incidents ?? []).map(([href, count, seconds]) => [href, {count, seconds}]));
+    const first = Math.floor(data.start / 3600);
+    const last = Math.floor(data.end / 3600);
+    const list = document.createElement('ul');
+    for (const [href, {title, hours}] of services) {
+      const totals = {checks: 0, up: 0};
+      const bars = document.createElement('div');
+      bars.className = 'latency-bars';
+      bars.setAttribute('role', 'img');
+      for (let hour = first; hour <= last; hour++) {
+        const sample = hours.get(hour);
+        totals.checks += sample?.checks ?? 0;
+        totals.up += sample?.up ?? 0;
+        const bar = document.createElement('span');
+        const latency = sample?.count ? Math.round(sample.latency / sample.count) : null;
+        if (latency !== null) {
+          bar.style.height = Math.max(8, Math.min(100, 100 * latency / 500)) + '%';
+          bar.className = 'latency-measured';
+        }
+        bar.title = new Date(hour * 3600000).toLocaleString() + ' · ' +
+          (latency !== null ? latency + ' ms' : sample ? 'No HTTP response' : 'No data');
+        bars.append(bar);
+      }
+      const item = document.createElement('li');
+      const outage = incidents.get(href) ?? {count: 0, seconds: 0};
+      const availability = totals.checks ? (100 * totals.up / totals.checks).toFixed(2) + '%' : 'No samples';
+      item.textContent = title + ' · ' + availability + ' · ' + outage.count + ' outages · ' +
+        Math.round(outage.seconds / 60) + ' min · ' + hours.size + '/' + (last - first + 1) + ' h sampled';
+      bars.setAttribute('aria-label', title + ' hourly HTTP latency; ' + hours.size + ' hours sampled');
+      item.append(bars);
+      list.append(item);
+    }
+    const legend = document.createElement('p');
+    legend.textContent = 'Availability is based on recorded checks. Blue bars show average hourly HTTP latency (scale: 0–500 ms).';
+    output.replaceChildren(...(list.childElementCount ? [legend, list] : ['No monitored services yet.']));
+  } catch {
+    if (request === historyRequest) output.textContent = 'History unavailable.';
+  }
+}
+
+const historySection = document.getElementById('service-history');
+historySection.addEventListener('toggle', () => {
+  if (historySection.open) updateAvailabilityHistory();
+});
+historyPeriod.addEventListener('change', updateAvailabilityHistory);
+
+async function updateDiagnostics() {
+  const output = document.getElementById('diagnostics-results');
+  const refresh = document.getElementById('diagnostics-refresh');
+  refresh.disabled = true;
+  try {
+    const data = await dashboardJSON('/api/diagnostics');
+    const list = document.createElement('dl');
+    const rows = [
+      ['Configuration', data.configuration], ['SQLite', data.storage],
+      ['Docker metrics', data.docker], ['Custom icons', data.custom_icons],
+    ];
+    for (const [href, probe] of Object.entries(data.probes)) {
+      const result = probe.failure || (probe.status ? 'HTTP ' + probe.status : 'Waiting for check');
+      rows.push([href, (probe.stale ? 'Stale · ' : '') + result]);
+    }
+    for (const [name, value] of rows) {
+      const term = document.createElement('dt');
+      term.textContent = name;
+      const detail = document.createElement('dd');
+      detail.textContent = value;
+      list.append(term, detail);
+    }
+    output.replaceChildren(list);
+  } catch {
+    output.textContent = 'Diagnostics unavailable.';
+  } finally {
+    refresh.disabled = false;
+  }
+}
+document.getElementById('diagnostics-refresh').addEventListener('click', updateDiagnostics);
+
 const nav = document.querySelector('.dashboard-nav');
 const servicesPage = document.getElementById('services-page');
 const hardwarePage = document.querySelector('.main-grid');
@@ -733,15 +844,19 @@ let pinsRendered = false;
 
 function showPage() {
   const sensors = location.pathname === '/sensors' || location.pathname === '/sensors/';
-  servicesPage.hidden = sensors;
+  const diagnostics = location.pathname === '/diagnostics';
+  document.getElementById('diagnostics-page').hidden = !diagnostics;
+  servicesPage.hidden = sensors || diagnostics;
   hardwarePage.hidden = !sensors;
   document.getElementById('connection-status').hidden = !sensors;
   for (const link of nav.querySelectorAll('a')) {
-    if ((link.pathname === '/sensors') === sensors) link.setAttribute('aria-current', 'page');
+    if (link.pathname === (sensors ? '/sensors' : diagnostics ? '/diagnostics' : '/')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   pageTimers.forEach(timer => clearInterval(timer));
-  if (sensors) {
+  if (diagnostics) {
+    updateDiagnostics();
+  } else if (sensors) {
     if (!pinsRendered) {
       renderPinout();
       pinsRendered = true;

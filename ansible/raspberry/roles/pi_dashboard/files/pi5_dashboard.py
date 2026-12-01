@@ -22,12 +22,12 @@ import signal
 import http.client
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from dashboard_config import read_config
 from docker_metrics import LIST, STATS, docker_request, usage_stats
 from pi5_host_metrics import read_cpu_times, read_host_usage
 import pi5_dashboard_history as history
-from service_checks import check_targets, stamp_checks
+from service_checks import check_targets, configured_targets, stamp_checks
 
 BIND = os.environ.get("DASHBOARD_BIND", "0.0.0.0")
 PORT = int(os.environ.get("DASHBOARD_PORT", "8080"))
@@ -46,7 +46,13 @@ FAVICON = CONFIG.get("favicon", "raspberry-pi")
 DOCKER = CONFIG.get("docker", {})
 HISTORY_ENABLED = bool(os.environ.get("DASHBOARD_STATE_DIR"))
 
-SERVICE_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
+BUILTIN_ICONS = {path.stem: path for path in Path(__file__).with_name("service-icons").glob("*.png")}
+CUSTOM_ICONS = Path(os.environ.get("DASHBOARD_ICONS_DIR", "/etc/dashboard/icons"))
+USER_ICONS = {
+    path.stem: path for path in CUSTOM_ICONS.glob("*.png")
+    if not path.is_symlink() and path.is_file()
+}
+SERVICE_ICONS = {**BUILTIN_ICONS, **USER_ICONS}
 
 
 service_checks = {}
@@ -451,7 +457,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if not SENSORS and parsed.path in ("/sensors", "/sensors/"):
             self.send_error(404)
             return
-        if parsed.path in ("/", "/index.html", "/sensors", "/sensors/"):
+        if parsed.path in ("/", "/index.html", "/sensors", "/sensors/", "/diagnostics"):
             sensors = parsed.path.startswith("/sensors")
             current = 'aria-current="page"'
             page = (HTML_TEMPLATE
@@ -491,7 +497,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
         elif parsed.path.startswith("/icons/") or parsed.path in ("/favicon-pi5-v2.png", "/favicon-pi5-v3.ico", "/favicon.ico", "/favicon.png"):
             if parsed.path.startswith("/icons/"):
-                icon = SERVICE_ICONS.get(parsed.path.removeprefix("/icons/").removesuffix(".png"))
+                icon = SERVICE_ICONS.get(unquote(parsed.path.removeprefix("/icons/")).removesuffix(".png"))
             elif parsed.path.startswith("/favicon-pi5-"):
                 icon = Path(__file__).with_name(parsed.path[1:])
             else:
@@ -502,7 +508,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if icon is None:
                 self.send_error(404)
                 return
-            content = icon.read_bytes()
+            try:
+                content = icon.read_bytes()
+            except OSError:
+                self.send_error(404)
+                return
             self.send_response(200)
             self.send_header("Content-Type", "image/x-icon" if icon.suffix == ".ico" else "image/png")
             self.send_header("Content-Length", str(len(content)))
@@ -518,6 +528,47 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"ok": False}, 503)
             else:
                 self._json({"ok": True})
+        elif parsed.path in ("/api/history/7", "/api/history/30"):
+            if not HISTORY_ENABLED:
+                self._json({"enabled": False})
+                return
+            try:
+                data = history.service_history(int(time.time()), int(parsed.path.rsplit("/", 1)[1]))
+            except sqlite3.Error:
+                self._json({"error": "History unavailable"}, 503)
+            else:
+                self._json({"enabled": True, **data})
+        elif parsed.path == "/api/diagnostics":
+            storage = "Disabled"
+            if HISTORY_ENABLED:
+                try:
+                    history.writable()
+                    storage = "Writable"
+                except sqlite3.Error:
+                    storage = "Write check failed"
+            docker = "Disabled"
+            if DOCKER_MONITORING:
+                try:
+                    if DOCKER_SOCKET:
+                        docker_request(DOCKER_SOCKET, LIST)
+                    elif host_request("GET", "/containers").get("containers") is None:
+                        raise ValueError("Container data unavailable")
+                    docker = "Connected"
+                except (OSError, ValueError, http.client.HTTPException):
+                    docker = "Unavailable"
+            now = int(time.time())
+            checks = service_checks
+            self._json({
+                "configuration": "Loaded",
+                "storage": storage,
+                "docker": docker,
+                "probes": {href: {
+                    "status": checks.get(href, {}).get("status"),
+                    "failure": checks.get(href, {}).get("failure"),
+                    "stale": href in checks and now - checks[href]["updated_at"] > 120,
+                } for href in configured_targets(SERVICES)},
+                "custom_icons": len(USER_ICONS),
+            })
         elif parsed.path == "/api/services":
             if DOCKER_SOCKET:
                 container_sample = dict(docker_sample)

@@ -46,7 +46,7 @@ def check_service(target):
     }
 
 
-def check_targets(groups, pool):
+def configured_targets(groups):
     targets = {}
     for group in groups:
         for entries in group.values():
@@ -58,7 +58,11 @@ def check_targets(groups, pool):
                         settings = monitor if isinstance(monitor, dict) else {}
                         url = monitor if isinstance(monitor, str) else settings.get("url", href)
                         targets[href] = (url, settings)
-    return dict(pool.map(check_service, targets.items()))
+    return targets
+
+
+def check_targets(groups, pool):
+    return dict(pool.map(check_service, configured_targets(groups).items()))
 
 
 def stamp_checks(results, previous, updated_at):

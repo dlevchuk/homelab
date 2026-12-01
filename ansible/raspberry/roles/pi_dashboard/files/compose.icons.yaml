@@ -1,0 +1,9 @@
+services:
+  dashboard:
+    volumes:
+      - type: bind
+        source: ./icons
+        target: /etc/dashboard/icons
+        read_only: true
+        bind:
+          create_host_path: false

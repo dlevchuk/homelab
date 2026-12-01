@@ -19,6 +19,7 @@
     <nav class="dashboard-nav" aria-label="Dashboard pages">
       <a href="/" __SERVICES_CURRENT__>Services</a>
       __SENSORS_NAV__
+      <a href="/diagnostics">Diagnostics</a>
     </nav>
   </header>
 
@@ -33,6 +34,14 @@
           <details class="availability-journal" __INCIDENTS_HIDDEN__>
             <summary>Outage log · 24 h</summary>
             <ul id="availability-journal"><li>Loading…</li></ul>
+          </details>
+          <details id="service-history" class="availability-journal" __INCIDENTS_HIDDEN__>
+            <summary>Availability history</summary>
+            <label>Period <select id="history-period">
+              <option value="7">7 days</option>
+              <option value="30">30 days</option>
+            </select></label>
+            <div id="history-results" aria-live="polite"></div>
           </details>
         </div>
         <div class="host-card" __HOST_WIDGETS_HIDDEN__>
@@ -73,6 +82,18 @@
       </section>
     </aside>
   </main>
+
+  <main id="diagnostics-page" class="card diagnostics-page" hidden>
+    <div class="card-head"><h2>Diagnostics</h2></div>
+    <div id="diagnostics-results" aria-live="polite">Loading…</div>
+    <button id="diagnostics-refresh" type="button">Refresh</button>
+  </main>
+
+  <dialog id="http-details" aria-labelledby="http-details-title">
+    <h2 id="http-details-title"></h2>
+    <p id="http-details-content"></p>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </dialog>
 
   <main class="main-grid" __HARDWARE_HIDDEN__>
     <!-- Left column: Device controls -->

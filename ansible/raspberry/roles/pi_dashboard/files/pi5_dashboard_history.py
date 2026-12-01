@@ -6,6 +6,7 @@ from pathlib import Path
 
 DB_PATH = Path(os.environ.get("DASHBOARD_STATE_DIR") or os.environ.get("STATE_DIRECTORY", "/var/lib/pi5-dashboard-host")) / "monitoring.sqlite3"
 RETENTION_SECONDS = 24 * 3600
+SERVICE_RETENTION_SECONDS = 30 * RETENTION_SECONDS
 
 
 def initialize():
@@ -22,6 +23,16 @@ def initialize():
                 href TEXT NOT NULL,
                 started_at INTEGER NOT NULL,
                 ended_at INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS service_hours (
+                hour INTEGER NOT NULL,
+                href TEXT NOT NULL,
+                checks INTEGER NOT NULL,
+                available INTEGER NOT NULL,
+                latency_sum INTEGER NOT NULL,
+                latency_count INTEGER NOT NULL,
+                sampled_at INTEGER NOT NULL,
+                PRIMARY KEY (hour, href)
             );
             CREATE UNIQUE INDEX IF NOT EXISTS open_service_incident
                 ON service_incidents (href) WHERE ended_at IS NULL;
@@ -48,6 +59,18 @@ def recent_resources(now, seconds=3600):
 def record_checks(results, checked_at):
     with closing(sqlite3.connect(DB_PATH)) as conn, conn:
         for href, result in results.items():
+            latency = result.get("latency_ms")
+            conn.execute("""
+                INSERT INTO service_hours VALUES (?, ?, 1, ?, ?, ?, ?)
+                ON CONFLICT (hour, href) DO UPDATE SET
+                    checks = checks + 1,
+                    available = available + excluded.available,
+                    latency_sum = latency_sum + excluded.latency_sum,
+                    latency_count = latency_count + excluded.latency_count,
+                    sampled_at = excluded.sampled_at
+                WHERE excluded.sampled_at > service_hours.sampled_at
+                """, (checked_at // 3600, href, int(result["available"]),
+                      latency or 0, int(latency is not None), checked_at))
             if result["available"]:
                 conn.execute(
                     "UPDATE service_incidents SET ended_at = ? "
@@ -58,7 +81,9 @@ def record_checks(results, checked_at):
                 conn.execute("INSERT OR IGNORE INTO service_incidents (href, started_at) VALUES (?, ?)",
                              (href, result.get("unavailable_since") or checked_at))
         conn.execute("DELETE FROM service_incidents WHERE ended_at < ?",
-                     (checked_at - RETENTION_SECONDS,))
+                     (checked_at - SERVICE_RETENTION_SECONDS,))
+        conn.execute("DELETE FROM service_hours WHERE hour < ?",
+                     ((checked_at - SERVICE_RETENTION_SECONDS) // 3600,))
         return dict(conn.execute("SELECT href, started_at FROM service_incidents WHERE ended_at IS NULL"))
 
 
@@ -80,3 +105,29 @@ def recent_incidents(now):
             (now, now - RETENTION_SECONDS),
         ).fetchall()
         return [dict(row) for row in rows]
+
+
+def service_history(now, days):
+    # Use the same UTC-hour boundaries for the rollups and incident counts.
+    first_hour = now // 3600 - days * 24 + 1
+    start = first_hour * 3600
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute("BEGIN")
+        hours = conn.execute("""
+            SELECT href, hour, checks, available, latency_sum, latency_count
+            FROM service_hours WHERE hour BETWEEN ? AND ? ORDER BY hour
+            """, (first_hour, now // 3600)).fetchall()
+        incidents = conn.execute("""
+            SELECT href, COUNT(*), SUM(MIN(COALESCE(ended_at, ?), ?) - MAX(started_at, ?))
+            FROM service_incidents WHERE started_at <= ? AND (ended_at IS NULL OR ended_at > ?)
+            GROUP BY href
+            """, (now, now, start, now, start)).fetchall()
+    return {"start": start, "end": now, "hours": hours, "incidents": incidents}
+
+
+def writable():
+    with closing(sqlite3.connect(DB_PATH, timeout=1)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(f"PRAGMA user_version = {version}")
+        conn.rollback()
