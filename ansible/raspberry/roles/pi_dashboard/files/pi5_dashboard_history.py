@@ -37,20 +37,23 @@ def initialize():
             CREATE UNIQUE INDEX IF NOT EXISTS open_service_incident
                 ON service_incidents (href) WHERE ended_at IS NULL;
         """)
+        if "cpu_temp" not in {row[1] for row in conn.execute("PRAGMA table_info(resource_samples)")}:
+            conn.execute("ALTER TABLE resource_samples ADD COLUMN cpu_temp REAL")
 
 
-def record_resources(sampled_at, cpu_percent, ram_percent):
+def record_resources(sampled_at, cpu_percent, ram_percent, *, cpu_temp=None):
     with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-        conn.execute("INSERT OR REPLACE INTO resource_samples VALUES (?, ?, ?)",
-                     (sampled_at, cpu_percent, ram_percent))
+        conn.execute("INSERT OR REPLACE INTO resource_samples (sampled_at, cpu_percent, ram_percent, cpu_temp) VALUES (?, ?, ?, ?)",
+                     (sampled_at, cpu_percent, ram_percent, cpu_temp))
         conn.execute("DELETE FROM resource_samples WHERE sampled_at < ?",
                      (sampled_at - RETENTION_SECONDS,))
 
 
-def recent_resources(now, seconds=3600):
+def recent_resources(now, seconds=3600, *, include_temperature=False):
+    temperature = ", cpu_temp" if include_temperature else ""
     with closing(sqlite3.connect(DB_PATH)) as conn:
         return conn.execute(
-            "SELECT sampled_at, cpu_percent, ram_percent FROM resource_samples "
+            f"SELECT sampled_at, cpu_percent, ram_percent{temperature} FROM resource_samples "
             "WHERE sampled_at BETWEEN ? AND ? ORDER BY sampled_at",
             (now - seconds, now),
         ).fetchall()

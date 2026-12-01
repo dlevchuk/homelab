@@ -216,3 +216,27 @@ body.bme-moved #tab-main .grid{grid-template-columns:minmax(0,1fr)}
 .om-bar.worst{box-shadow:0 0 10px rgba(255,82,82,.6)}
 .om-col:hover .om-bar{filter:brightness(1.25)}
 .om-label{font-size:10px;color:#888;margin-top:5px;font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+
+.overview-left, .host-column { min-width: 0; }
+.overview-pinout .pinout-container { margin-top: 0; }
+body.bme-only .overview-pinout { display: none; }
+.host-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.host-tile { display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; }
+.host-ring {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #1a1a1a 57%, transparent 59%),
+    conic-gradient(#79dca6 var(--fill, 0%), #30383c 0);
+  font-size: 13px;
+  font-weight: 600;
+}
+.overview-host-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.overview-host-summary > div { background: #222; padding: 8px; border-radius: 6px; min-width: 0; }
+.overview-host-summary dt { color: #aaa; font-size: 11px; }
+.overview-host-summary dd { margin: 4px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.overview-host-history > div { display: grid; grid-template-columns: 32px 1fr; gap: 6px; align-items: center; font-size: 11px; }
+.overview-history-bars { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); align-items: end; gap: 1px; height: 22px; }
+.overview-history-bars span { background: #79dca6; }

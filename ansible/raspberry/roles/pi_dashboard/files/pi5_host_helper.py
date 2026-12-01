@@ -7,7 +7,7 @@ import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
-from pi5_host_metrics import read_cpu_times, read_host_usage, read_metrics
+from pi5_host_metrics import read_cpu_times, read_host_usage, read_metrics, read_cpu_temp, read_throttled
 
 SOCKET = os.environ.get('DASHBOARD_HOST_SOCKET', '/run/pi5-dashboard-host/api.sock')
 PI5_HARDWARE = os.environ.get('DASHBOARD_PI5_HARDWARE', '1') == '1'
@@ -51,7 +51,8 @@ def refresh_container_usage():
             usage = read_host_usage(previous_cpu or current_cpu, current_cpu)
             previous_cpu = current_cpu
             now = int(time.time())
-            host_usage = {**usage, "updated_at": now}
+            host_usage = {**usage, "updated_at": now, "cpu_temp": read_cpu_temp(),
+                          "throttled": read_throttled()}
             host_sample_stale = False
         except (OSError, ValueError, KeyError, IndexError):
             host_sample_stale = True

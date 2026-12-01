@@ -185,6 +185,15 @@ def get_boot_history():
     return {"rows": [current, *previous], "journal_available": True}
 
 
+def get_cpu_times():
+    try:
+        fields = Path("/proc/stat").read_text().splitlines()[0].split()
+        times = [int(value) for value in fields[1:9]]
+        return sum(times), times[3] + times[4]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def get_cpu_temp():
     try:
         if os.path.exists("/sys/class/thermal/thermal_zone0/temp"):
@@ -669,6 +678,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {"bme280": get_bme280_reading(), "uptime": uptime}
             body["sys_stats"] = {
                 "cpu_temp": get_cpu_temp(),
+                "cpu_times": get_cpu_times(),
                 "memory": get_mem_usage(),
                 "disk": get_disk_usage("/"),
                 "load": get_load_avg(),

@@ -513,7 +513,7 @@ function formatSampleTime(seconds) {
 function renderHostHistory(history) {
   const now = Date.now() / 1000;
   const peaks = [];
-  for (const [key, index] of [['cpu', 1], ['ram', 2]]) {
+  for (const [key, index, unit] of [['cpu', 1, '%'], ['ram', 2, '%'], ['temp', 3, ' °C']]) {
     const chart = document.getElementById('host-' + key + '-history');
     const buckets = new Map();
     for (const sample of history) {
@@ -526,14 +526,14 @@ function renderHostHistory(history) {
       const bar = document.createElement('span');
       bar.style.gridColumn = column;
       bar.style.height = Math.min(100, Math.max(0, sample[index])) + '%';
-      bar.title = formatSampleTime(sample[0]) + ' · ' + sample[index] + '%';
+      bar.title = formatSampleTime(sample[0]) + ' · ' + sample[index] + unit;
       return bar;
     });
     const peak = bars.length ? Math.max(...[...buckets.values()].map(sample => sample[index])) : null;
-    if (peak !== null) peaks.push(key.toUpperCase() + ' ' + peak + '%');
+    if (peak !== null) peaks.push(key.toUpperCase() + ' ' + peak + unit);
     chart.replaceChildren(...bars);
     chart.setAttribute('aria-label', key.toUpperCase() + ' over the last hour' +
-      (peak !== null ? ' · peak ' + peak + '%' : ' · no data yet'));
+      (peak !== null ? ' · peak ' + peak + unit : ' · no data yet'));
   }
   const peakLabel = document.getElementById('host-history-peaks');
   peakLabel.hidden = !peaks.length;
@@ -561,6 +561,15 @@ async function updateHostResources() {
     ? 'Stale data · ' + formatSampleTime(lastHostUpdate) : 'Host metrics unavailable';
   if (Array.isArray(sample?.history)) renderHostHistory(sample.history);
   if (!data) return;
+  document.getElementById('host-cpu-temp').textContent = data.cpu_temp == null ? 'Unavailable' : data.cpu_temp + ' °C';
+  const throttled = document.getElementById('host-throttled');
+  const flags = Number.parseInt(data.throttled, 16);
+  const conditions = ['Undervoltage', 'Frequency capped', 'Throttled', 'Temperature limit'];
+  const active = conditions.filter((_, bit) => flags & (1 << bit));
+  const previous = conditions.filter((_, bit) => flags & (1 << (bit + 16)));
+  throttled.textContent = !Number.isFinite(flags) ? 'Unavailable' : active.length ? active.join(', ') :
+    previous.length ? 'Past event · ' + previous.join(', ') : 'No';
+  throttled.title = Number.isFinite(flags) ? data.throttled + (previous.length ? ' · Since boot: ' + previous.join(', ') : '') : '';
   const uptime = data?.uptime_seconds;
   const minutes = Math.floor(uptime / 60);
   const days = Math.floor(minutes / 1440);

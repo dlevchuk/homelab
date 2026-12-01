@@ -968,6 +968,51 @@ async function sysShutdown(){
   }
 }
 
+let previousHostCPU;
+const hostHistory = new Map();
+let lastHostHistoryRender = 0;
+
+function updateOverviewHost(s) {
+  const counters = s.cpu_times;
+  const total = counters && previousHostCPU ? counters[0] - previousHostCPU[0] : 0;
+  const cpu = total > 0 ? 100 * (1 - (counters[1] - previousHostCPU[1]) / total) : null;
+  previousHostCPU = counters;
+  for (const [key, value] of [['cpu', cpu], ['ram', s.memory?.percent], ['disk', s.disk?.percent]]) {
+    const ring = document.getElementById('sys-' + key + '-pct');
+    ring.textContent = value == null ? '—' : Math.round(value) + '%';
+    ring.style.setProperty('--fill', Math.max(0, Math.min(100, value ?? 0)) + '%');
+  }
+
+  const now = Date.now();
+  const minute = Math.floor(now / 60000);
+  const sample = hostHistory.get(minute) ?? [null, null, null];
+  for (const [index, value] of [cpu, s.memory?.percent, s.cpu_temp].entries()) {
+    if (value != null) sample[index] = Math.max(sample[index] ?? value, value);
+  }
+  hostHistory.set(minute, sample);
+  for (const time of hostHistory.keys()) {
+    if (time <= minute - 60) hostHistory.delete(time);
+  }
+
+  if (now - lastHostHistoryRender < 15000) return;
+  lastHostHistoryRender = now;
+  for (const [index, key] of ['cpu', 'ram', 'temp'].entries()) {
+    const chart = document.getElementById('sys-' + key + '-history');
+    const bars = [];
+    for (const [time, values] of hostHistory) {
+      const value = values[index];
+      if (value == null) continue;
+      const bar = document.createElement('span');
+      bar.style.gridColumn = time - minute + 60;
+      bar.style.height = Math.max(0, Math.min(value, 100)) + '%';
+      bar.title = new Date(time * 60000).toLocaleTimeString() + ' · ' +
+        value.toFixed(1) + (key === 'temp' ? ' °C' : '%');
+      bars.push(bar);
+    }
+    chart.replaceChildren(...bars);
+  }
+}
+
 async function pollHealth(){
   if(healthRequestInFlight) return;
   healthRequestInFlight = true;
@@ -1009,25 +1054,11 @@ async function pollHealth(){
 
       if(document.getElementById('sys-load')) document.getElementById('sys-load').textContent = s.load ? s.load.join(', ') : 'N/A';
 
-      if(s.memory){
-        if(document.getElementById('sys-ram')) document.getElementById('sys-ram').textContent = `${s.memory.used_mb} / ${s.memory.total_mb} MB`;
-        if(document.getElementById('sys-ram-pct')) document.getElementById('sys-ram-pct').textContent = `${s.memory.percent}%`;
-        const ramBar = document.getElementById('sys-ram-bar');
-        if(ramBar){
-          ramBar.style.width = `${s.memory.percent}%`;
-          ramBar.style.background = s.memory.percent > 85 ? '#f44336' : '#4caf50';
-        }
-      }
-
-      if(s.disk){
-        if(document.getElementById('sys-disk')) document.getElementById('sys-disk').textContent = `${s.disk.used_gb} / ${s.disk.total_gb} GB`;
-        if(document.getElementById('sys-disk-pct')) document.getElementById('sys-disk-pct').textContent = `${s.disk.percent}%`;
-        const diskBar = document.getElementById('sys-disk-bar');
-        if(diskBar){
-          diskBar.style.width = `${s.disk.percent}%`;
-          diskBar.style.background = s.disk.percent > 85 ? '#f44336' : '#4caf50';
-        }
-      }
+      updateOverviewHost(s);
+      document.getElementById('sys-ram').textContent = s.memory
+        ? `${s.memory.used_mb} / ${s.memory.total_mb} MB` : '—';
+      document.getElementById('sys-disk').textContent = s.disk
+        ? `${s.disk.used_gb} / ${s.disk.total_gb} GB` : '—';
 
       if(document.getElementById('sys-uptime-badge')) document.getElementById('sys-uptime-badge').textContent = `up: ${s.uptime || '-'}`;
 

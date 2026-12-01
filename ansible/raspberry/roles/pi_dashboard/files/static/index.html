@@ -62,6 +62,8 @@
             </div>
           </dl>
           <dl class="host-summary">
+            <div><dt>CPU Temp</dt><dd id="host-cpu-temp" class="resource-value">—</dd></div>
+            <div><dt>Throttled</dt><dd id="host-throttled" class="resource-value">—</dd></div>
             <div><dt>Uptime</dt><dd id="host-uptime" class="resource-value">—</dd></div>
             <div><dt>Load Average <small>(1 / 5 / 15 min)</small></dt><dd id="host-load" class="resource-value">—</dd></div>
           </dl>
@@ -69,6 +71,7 @@
             <h3>Last Hour</h3>
             <figure class="history-chart"><figcaption>CPU</figcaption><div id="host-cpu-history" class="history-bars" role="img" aria-label="CPU history"></div></figure>
             <figure class="history-chart"><figcaption>RAM</figcaption><div id="host-ram-history" class="history-bars" role="img" aria-label="RAM history"></div></figure>
+            <figure class="history-chart"><figcaption>Temp</figcaption><div id="host-temp-history" class="history-bars" role="img" aria-label="CPU temperature history"></div></figure>
             <div class="history-scale"><span>−60 min</span><span>−30 min</span><span>Now</span></div>
             <p id="host-history-peaks" class="history-peaks" hidden></p>
             <p id="host-history-empty" class="resource-freshness">Collecting data…</p>

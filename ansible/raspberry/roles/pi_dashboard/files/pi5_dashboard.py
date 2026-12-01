@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 from dashboard_config import read_config
 from docker_metrics import LIST, STATS, docker_request, usage_stats
-from pi5_host_metrics import read_cpu_times, read_host_usage
+from pi5_host_metrics import read_cpu_temp, read_cpu_times, read_host_usage
 import pi5_dashboard_history as history
 from service_checks import check_targets, configured_targets, stamp_checks
 
@@ -89,13 +89,15 @@ def refresh_host_resources():
                 counters = read_cpu_times(proc)
                 usage = read_host_usage(previous_cpu or counters, counters, proc, proc / "disk")
                 previous_cpu = counters
-                host_resources = {"resources": {**usage, "updated_at": int(time.time())}, "stale": False}
+                host_resources = {"resources": {**usage, "updated_at": int(time.time()), "cpu_temp": read_cpu_temp()}, "stale": False}
             else:
                 host_resources = host_request("GET", "/resources")
             sample = host_resources["resources"]
             if HISTORY_ENABLED and sample and not host_resources["stale"] and sample["updated_at"] != last_resource:
                 ram = sample["ram"]
-                history.record_resources(sample["updated_at"], sample["cpu_percent"], round(100 * ram["used"] / ram["total"], 1))
+                temperature = {"cpu_temp": sample["cpu_temp"]} if "cpu_temp" in sample else {}
+                history.record_resources(sample["updated_at"], sample["cpu_percent"],
+                                         round(100 * ram["used"] / ram["total"], 1), **temperature)
                 last_resource = sample["updated_at"]
         except sqlite3.Error as error:
             print(f"Host sample history unavailable: {error}", flush=True)
@@ -591,7 +593,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif parsed.path == "/api/resources":
             if HOST_MONITORING:
                 try:
-                    samples = history.recent_resources(int(time.time())) if HISTORY_ENABLED else None
+                    samples = history.recent_resources(int(time.time()), include_temperature=True) if HISTORY_ENABLED else None
                 except sqlite3.Error:
                     samples = None
                 self._json({**host_resources, "history": samples})

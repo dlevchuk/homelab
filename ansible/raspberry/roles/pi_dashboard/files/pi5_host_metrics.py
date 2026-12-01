@@ -30,18 +30,30 @@ def read_uptime_seconds(proc=Path("/proc")):
     return int(float((proc / "uptime").read_text().split()[0]))
 
 
-def read_metrics(include_pins=True):
-    # CPU temperature
-    cpu_temp = None
+def read_cpu_temp():
     try:
-        cpu_temp_mc = int(Path("/sys/class/thermal/thermal_zone0/temp").read_text())
-        cpu_temp = f"{cpu_temp_mc / 1000:.1f}"
+        return round(int(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000, 1)
     except (OSError, ValueError):
         try:
-            output = subprocess.check_output(["vcgencmd", "measure_temp"], text=True, timeout=1)
-            cpu_temp = output.replace("temp=", "").replace("'C", "").strip()
-        except (OSError, subprocess.SubprocessError):
-            pass
+            output = subprocess.check_output(["vcgencmd", "measure_temp"], text=True,
+                                             timeout=1, stderr=subprocess.DEVNULL)
+            return float(output.strip().removeprefix("temp=").removesuffix("'C"))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+
+def read_throttled():
+    try:
+        value = subprocess.check_output(["vcgencmd", "get_throttled"], text=True,
+                                        timeout=1, stderr=subprocess.DEVNULL).strip()
+        return hex(int(value.removeprefix("throttled="), 16))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def read_metrics(include_pins=True):
+    temperature = read_cpu_temp()
+    cpu_temp = None if temperature is None else f"{temperature:.1f}"
 
     # 2. Fan status
     fan_state = None
@@ -74,16 +86,9 @@ def read_metrics(include_pins=True):
     except (OSError, ValueError, IndexError):
         pass
 
-    # 4. Throttling
-    throttled = "0x0"
-    try:
-        out = subprocess.check_output(['vcgencmd', 'get_throttled'], text=True)
-        throttled = out.replace("throttled=", "").strip()
-    except: pass
-
     return {"gpio": get_gpio_status() if include_pins else {}, "cpu_temp": cpu_temp,
             "fan_state": fan_state, "fan_pwm": fan_pwm, "fan_rpm": fan_rpm,
-            "uptime": uptime_str, "throttled": throttled}
+            "uptime": uptime_str, "throttled": read_throttled()}
 
 
 def read_cpu_times(proc=Path("/proc")):
