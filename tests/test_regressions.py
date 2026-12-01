@@ -161,6 +161,26 @@ class ThermalTests(unittest.TestCase):
         self.assertTrue(fallback["refresh_failed"])
         self.assertEqual(fallback["next_shutdown_at"], fresh["next_shutdown_at"])
 
+    def test_home_assistant_direct_mirror_handles_midnight_and_continuations(self):
+        script = THERMAL.parents[2] / "docker_apps/files/home_assistant/homelab_outage_schedule.py"
+        spec = importlib.util.spec_from_file_location("homelab_outage_schedule", script)
+        mirror = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mirror)
+        now = self.outage.get_kyiv_now().replace(hour=23, minute=55, second=0, microsecond=0)
+        midnight = now.replace(hour=0, minute=0)
+        tomorrow = midnight + self.outage.timedelta(days=1)
+        today = {str(i): "yes" for i in range(1, 25)}
+        next_day = {**today, "1": "first"}
+        days = {str(int(midnight.timestamp())): {"GPV5.1": today},
+                str(int(tomorrow.timestamp())): {"GPV5.1": next_day}}
+        result = mirror.summarize(days, "5.1", now)
+        self.assertEqual(result["next_shutdown_at"], tomorrow.isoformat())
+        self.assertEqual(result["next_outage"]["delta_min"], 5)
+        today["24"] = "second"
+        result = mirror.summarize(days, "5.1", now)
+        self.assertTrue(result["is_outage_now"])
+        self.assertIsNone(result["next_shutdown_at"])
+
     def test_time_sync_requires_successful_yes(self):
         for status, stdout, expected in [(0, 'yes\n', True), (1, 'yes\n', False), (0, 'no\n', False)]:
             with self.subTest(status=status, stdout=stdout):

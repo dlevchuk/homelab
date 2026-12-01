@@ -191,7 +191,7 @@ curl --unix-socket /run/pi-dashboard-host/api.sock http://localhost/status
 
 Open **Pi 5** in the Home Assistant sidebar. The responsive layout groups
 host and fan readings, motion and hardware controls, planned outages from
-Pi Zero, and a 12-hour history. On wider screens, sections sit side by side.
+the outage mirror, and a 12-hour history. On wider screens, sections sit side by side.
 The WS2813-2 tile includes a brightness slider. The motion event counter
 starts over when the Pi 5 dashboard process restarts.
 
@@ -208,7 +208,7 @@ Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card l
 
 **Before you drive** shows six-hour Open-Meteo forecasts near Home, using Home Assistant's Home zone rounded to 0.1° for the request. It links to the Waze live map. On wide screens the graph spans both columns, with current prices on the left and the trip and document cards on the right. **Documents and insurance** links to MTSBU and the Driver’s Cabinet. Set **Insurance expiry date** and enable **Insurance reminders** to get local Home Assistant notifications at 09:00 on the expiry date and 1, 7 and 14 days before.
 
-The Home Assistant package polls Pi Zero once a minute and Pi 5's local
+The Home Assistant package polls the outage JSON mirror directly once a minute and Pi 5's local
 dashboard every 15 seconds. When the outage schedule is stale or unreachable,
 the reminder is suppressed. The reminder sends one Companion app notification
 per scheduled slot, up to 15 minutes before it starts. If you replace the phone,
@@ -222,7 +222,7 @@ own configuration.
 
 ### Pi 5 scheduled outage shutdown
 
-Home Assistant rechecks the Pi Zero outage schedule during the minute five minutes before the reported start. If a forced refresh confirms the same start, it asks host systemd-logind for an orderly power-off over the existing local D-Bus mount. A failed refresh, changed start or missed window skips shutdown. Midnight starts are covered when the upstream JSON already includes tomorrow's schedule.
+Home Assistant rechecks the outage mirror directly during the minute five minutes before the reported start. If a forced refresh confirms the same start, it asks host systemd-logind for an orderly power-off over the existing local D-Bus mount. A failed refresh, changed start or missed window skips shutdown. Midnight starts are covered when the upstream JSON already includes tomorrow's schedule.
 
 Disable **Pi 5 scheduled outage shutdown** under Home Assistant automations to pause it. If the scheduled outage is cancelled after the Pi has powered off, or its power supply stays on, wake it with the power button. Home Assistant runs on Pi 5 and is offline while it is off.
 
@@ -231,4 +231,4 @@ Disable **Pi 5 scheduled outage shutdown** under Home Assistant automations to p
 
 The Car dashboard can show current conditions, temperature, humidity and wind speed from Home Assistant entities provided by the [Ukrainian Hydrometeorological Center integration](https://github.com/denysdovhan/ha-ukr-hmc). In the integration, add a weather location for forecast-based conditions or a weather station for measured conditions.
 
-[Ukraine Energy Monitor](https://github.com/fastiuk/ukraine-energy-monitor) can be configured for the same provider and outage group as Pi Zero. The **Schedule cross-check** card on the Pi 5 dashboard compares the configured group 5.1 with Pi Zero. It shows whether the sources agree on the active outage or next start, and requires a successful Energy Monitor refresh in the last 15 minutes. Scheduled shutdown requires a fresh Pi Zero confirmation. A fresh, published Energy Monitor schedule for the same day must also agree on the start time. An explicitly empty published schedule counts as disagreement. If Energy Monitor is stale, unreachable, or has no published schedule for that day, Pi Zero alone can confirm shutdown.
+[Ukraine Energy Monitor](https://github.com/fastiuk/ukraine-energy-monitor) can be configured for the same provider and outage group as Pi Zero. The **Schedule cross-check** card on the Pi 5 dashboard compares the configured group 5.1 with the JSON mirror also used by Pi Zero. It shows whether the sources agree on the active outage or next start, and requires a successful Energy Monitor refresh in the last 15 minutes. Scheduled shutdown requires a fresh confirmation from the direct mirror. A fresh, published Energy Monitor schedule for the same day must also agree on the start time. An explicitly empty published schedule counts as disagreement. If Energy Monitor is stale, unreachable, or has no published schedule for that day, the direct mirror alone can confirm shutdown.

@@ -11,29 +11,6 @@ rest:
         json_attributes:
           - hourly
 
-  - resource: http://zero.tail72e9f.ts.net:8080/outage
-    scan_interval: 60
-    timeout: 35
-    sensor:
-      - name: Pi Zero Outage Schedule
-        unique_id: homelab_pi_zero_outage_schedule
-        value_template: >-
-          {% set update = strptime(value_json.updated_at | default(''), '%H:%M:%S', none) %}
-          {% set current = strptime(value_json.now_time | default(''), '%H:%M', none) %}
-          {% if value_json.ok | default(false) and update is not none and current is not none
-                and ((current.hour * 60 + current.minute - update.hour * 60 - update.minute) % 1440) <= 30 %}
-            {% if value_json.is_outage_now %}Scheduled outage active
-            {% elif value_json.next_outage %}Schedule available
-            {% else %}No more outages scheduled today{% endif %}
-          {% else %}
-            Schedule stale or unavailable
-          {% endif %}
-        json_attributes:
-          - next_outage
-          - next_shutdown_at
-          - active_period
-          - updated_at
-
   - resource: http://127.0.0.1:8080/api/status
     scan_interval: 15
     timeout: 8
@@ -70,14 +47,27 @@ rest:
         availability: "{{ value_json.hardware.pir is none }}"
         value_template: "{{ value_json.pir_state }}"
 
+command_line:
+  - sensor:
+      name: Outage Mirror Schedule
+      unique_id: homelab_outage_mirror_schedule
+      command: python3 /config/homelab_outage_schedule.py 5.1
+      command_timeout: 20
+      scan_interval: 60
+      value_template: "{{ value_json.status }}"
+      json_attributes:
+        - next_outage
+        - next_shutdown_at
+
+
 template:
   - sensor:
       - name: Pi Zero Next Scheduled Outage
         unique_id: homelab_pi_zero_next_scheduled_outage
-        availability: "{{ has_value('sensor.pi_zero_outage_schedule') }}"
+        availability: "{{ has_value('sensor.outage_mirror_schedule') }}"
         state: >-
-          {% set next = state_attr('sensor.pi_zero_outage_schedule', 'next_outage') %}
-          {% if is_state('sensor.pi_zero_outage_schedule', 'Schedule stale or unavailable') %}
+          {% set next = state_attr('sensor.outage_mirror_schedule', 'next_outage') %}
+          {% if is_state('sensor.outage_mirror_schedule', 'Schedule stale or unavailable') %}
             Schedule stale or unavailable
           {% elif next %}
             {{ next.start_time }}–{{ next.end_time }}
@@ -88,11 +78,11 @@ template:
         unique_id: homelab_pi_zero_minutes_until_scheduled_outage
         unit_of_measurement: min
         availability: >-
-          {{ has_value('sensor.pi_zero_outage_schedule')
-             and not is_state('sensor.pi_zero_outage_schedule', 'Schedule stale or unavailable')
-             and state_attr('sensor.pi_zero_outage_schedule', 'next_outage') is mapping }}
+          {{ has_value('sensor.outage_mirror_schedule')
+             and not is_state('sensor.outage_mirror_schedule', 'Schedule stale or unavailable')
+             and state_attr('sensor.outage_mirror_schedule', 'next_outage') is mapping }}
         state: >-
-          {{ (state_attr('sensor.pi_zero_outage_schedule', 'next_outage') or {}).get('delta_min') }}
+          {{ (state_attr('sensor.outage_mirror_schedule', 'next_outage') or {}).get('delta_min') }}
 
 input_text:
   pi_zero_last_outage_reminder:
@@ -155,7 +145,7 @@ automation:
         below: 16
     actions:
       - variables:
-          next_slot: "{{ state_attr('sensor.pi_zero_outage_schedule', 'next_outage') }}"
+          next_slot: "{{ state_attr('sensor.outage_mirror_schedule', 'next_outage') }}"
       - condition: template
         value_template: "{{ next_slot is mapping }}"
       - variables:
@@ -182,21 +172,20 @@ automation:
         minutes: "/1"
     actions:
       - variables:
-          scheduled: "{{ state_attr('sensor.pi_zero_outage_schedule', 'next_shutdown_at') }}"
+          scheduled: "{{ state_attr('sensor.outage_mirror_schedule', 'next_shutdown_at') }}"
       - condition: template
         value_template: >-
           {% set start = as_timestamp(scheduled, 0) %}
-          {{ has_value('sensor.pi_zero_outage_schedule')
+          {{ has_value('sensor.outage_mirror_schedule')
              and 240 < start - as_timestamp(now()) <= 300 }}
-      - action: rest_command.pi_zero_confirm_outage
+      - action: shell_command.confirm_outage_mirror
         response_variable: confirmation
       - condition: template
         value_template: >-
-          {% set fresh = confirmation.content %}
+          {% set fresh = confirmation.stdout | from_json(default={}) %}
           {% set start = as_timestamp(scheduled, 0) %}
-          {{ confirmation.status == 200 and fresh is mapping
+          {{ confirmation.returncode == 0 and fresh is mapping
              and fresh.get('ok') is sameas true
-             and fresh.get('refresh_failed') is sameas false
              and fresh.get('is_outage_now') is sameas false
              and fresh.get('next_shutdown_at') == scheduled
              and 240 < start - as_timestamp(now()) <= 300 }}
@@ -218,15 +207,13 @@ automation:
       - action: shell_command.pi5_poweroff
 
 shell_command:
+  confirm_outage_mirror: python3 /config/homelab_outage_schedule.py 5.1
   pi5_poweroff: >-
     gdbus call --system --dest org.freedesktop.login1
     --object-path /org/freedesktop/login1
     --method org.freedesktop.login1.Manager.PowerOff false
 
 rest_command:
-  pi_zero_confirm_outage:
-    url: http://zero.tail72e9f.ts.net:8080/outage?force=1
-    timeout: 35
   pi5_motion_alert:
     url: http://127.0.0.1:8080/api/motion-alert
     method: POST

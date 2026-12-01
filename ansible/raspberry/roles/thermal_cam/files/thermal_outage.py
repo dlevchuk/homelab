@@ -8,7 +8,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from outage_slots import outage_ranges
+from outage_slots import CHERNIHIV_SCHEDULE_URL, outage_ranges
 
 REC_DIR = os.environ.get("THERMAL_REC_DIR", os.path.expanduser("~/thermal_recordings"))
 
@@ -204,10 +204,6 @@ def fetch_energy_html(url):
     return ""
 
 
-CHERNIHIV_SCHEDULE_URL = (
-    "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA"
-    "/main/data/Chernihivoblenergo.json"
-)
 CHERNIHIV_OUTAGE_GROUP = os.environ.get("THERMAL_CHERNIHIV_OUTAGE_GROUP", "").strip()
 
 

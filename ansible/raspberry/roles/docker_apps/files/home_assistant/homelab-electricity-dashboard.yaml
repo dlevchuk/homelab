@@ -99,10 +99,10 @@ views:
       - type: grid
         cards:
           - type: heading
-            heading: Planned outages · Pi Zero
+            heading: Planned outages · Group 5.1
             icon: mdi:transmission-tower-off
           - type: tile
-            entity: sensor.pi_zero_outage_schedule
+            entity: sensor.outage_mirror_schedule
             name: Schedule status
             grid_options:
               columns: 12
@@ -133,7 +133,7 @@ views:
               columns: 12
               rows: auto
             content: |
-              {% set zero = 'sensor.pi_zero_outage_schedule' %}
+              {% set zero = 'sensor.outage_mirror_schedule' %}
               {% set monitor = 'binary_sensor.chernigivska_cherga_5_1_outage_now' %}
               {% set source = 'binary_sensor.chernigivska_cherga_5_1_source_responding' %}
               {% set age = as_timestamp(now()) - as_timestamp(state_attr(source, 'last_success'), 0) %}
@@ -155,7 +155,7 @@ views:
               **Neither source lists a next outage**
               {% endif %}
 
-              - **Pi Zero** · {{ 'Outage active' if zero_active else (zero_next | timestamp_custom('%d %b, %H:%M', true) if zero_next else 'No next outage') }}
+              - **Schedule mirror** · {{ 'Outage active' if zero_active else (zero_next | timestamp_custom('%d %b, %H:%M', true) if zero_next else 'No next outage') }}
               - **Ukraine Energy Monitor** · {{ 'Outage active' if monitor_active else (monitor_next | timestamp_custom('%d %b, %H:%M', true) if monitor_next else 'No next outage') }}
               {% endif %}
       - type: grid
