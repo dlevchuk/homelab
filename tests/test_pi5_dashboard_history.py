@@ -1,6 +1,7 @@
 """Dashboard history is retained across connections and pruned by age."""
 import importlib.util
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -66,7 +67,7 @@ class DashboardHistoryTest(unittest.TestCase):
         history.writable()
 
     def test_temperature_migrates_a_database_without_losing_old_samples(self):
-        with sqlite3.connect(history.DB_PATH) as db:
+        with closing(sqlite3.connect(history.DB_PATH)) as db, db:
             db.execute("ALTER TABLE resource_samples DROP COLUMN cpu_temp")
             db.execute("INSERT INTO resource_samples VALUES (100, 20, 30)")
         history.initialize()
