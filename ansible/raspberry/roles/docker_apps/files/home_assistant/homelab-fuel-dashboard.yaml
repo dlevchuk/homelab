@@ -58,6 +58,13 @@ views:
               columns: 12
               rows: auto
             content: |
+              {%- set army_plus = {
+                'autotrans': '−4 UAH/L',
+                'okko': '−6 UAH/L',
+                'parallel': '−2 UAH/L for EURO diesel',
+                'ukrnafta': 'up to −5 UAH/L for Euro 5 diesel',
+                'wog': '−6 UAH/L'
+              } -%}
               {%- set prices = namespace(rows=[]) -%}
               {%- for entity in integration_entities('ukraine_fuel_prices') -%}
                 {%- set name = state_attr(entity, 'friendly_name') or '' -%}
@@ -70,10 +77,10 @@ views:
               {%- endfor -%}
               {% if prices.rows -%}
               {% for row in prices.rows | sort(attribute='network') | sort(attribute='price') | unique(attribute='network') -%}
-              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }} · [Map](https://www.google.com/maps/search/?api=1&query={{ (row.network ~ ' gas station near me') | urlencode }})
+              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }} · [Map](https://www.google.com/maps/search/?api=1&query={{ (row.network ~ ' gas station near me') | urlencode }}){% if row.network | lower in army_plus %}<br><small><ha-icon icon="mdi:tag-outline"></ha-icon> Army+ · {{ army_plus[row.network | lower] }}</small>{% endif %}
               {% endfor %}
 
-              _Network prices may differ at individual stations._
+              _Network prices may differ at individual stations. Check current [Army+ Pluses terms](https://aplus.mod.gov.ua/znyzhky-dlia-viiskovykh-plusy) in the app._
               {%- else -%}
               No current diesel prices.
               {%- endif %}
