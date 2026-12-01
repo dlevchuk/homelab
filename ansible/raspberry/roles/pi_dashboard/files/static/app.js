@@ -368,13 +368,14 @@ function serviceRow(name, service, container, icons, check, checksFailed, hostMo
   title.title = name;
   if (service?.href) {
     title.href = service.href;
+    title.target = "_blank";
+    title.rel = "noopener";
     row.classList.add('clickable');
     row.addEventListener('click', event => {
       if (event.target.closest('a')) return;
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
-      if (event.metaKey || event.ctrlKey) window.open(title.href, '_blank', 'noopener');
-      else title.click();
+      title.click();
     });
   }
   row.append(title);
@@ -455,6 +456,8 @@ function renderBookmarks(groups) {
         const item = document.createElement('li');
         const link = document.createElement('a');
         link.href = bookmark.href;
+        link.target = "_blank";
+        link.rel = "noopener";
         link.textContent = name;
         item.append(link);
         list.append(item);
