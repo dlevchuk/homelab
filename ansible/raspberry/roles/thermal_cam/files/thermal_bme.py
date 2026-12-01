@@ -19,15 +19,19 @@ class BME280SpiReader:
         import spidev
 
         self.spi = spidev.SpiDev()
-        self.spi.open(bus, device)
-        self.spi.max_speed_hz = speed_hz
-        self.spi.mode = 0
-        self._load_calibration()
-        # Humidity oversampling must be configured before ctrl_meas.
-        self._write(0xF2, 0x01)
-        self._write(0xF4, 0x27)  # temperature/pressure x1, normal mode
-        self._write(0xF5, 0xB0)  # 1000 ms standby, IIR filter x16
-        time.sleep(0.2)
+        try:
+            self.spi.open(bus, device)
+            self.spi.max_speed_hz = speed_hz
+            self.spi.mode = 0
+            self._load_calibration()
+            # Humidity oversampling must be configured before ctrl_meas.
+            self._write(0xF2, 0x01)
+            self._write(0xF4, 0x27)  # temperature/pressure x1, normal mode
+            self._write(0xF5, 0xB0)  # 1000 ms standby, IIR filter x16
+            time.sleep(0.2)
+        except Exception:
+            self.spi.close()
+            raise
 
     def close(self):
         self.spi.close()

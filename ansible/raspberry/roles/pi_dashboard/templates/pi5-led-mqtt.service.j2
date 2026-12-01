@@ -1,0 +1,16 @@
+[Unit]
+Description=Pi 5 WS2813 MQTT bridge
+After=docker.service
+Wants=docker.service
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/{{ pi_dashboard_instance }}-host/pi5_led_mqtt.py
+Environment=DASHBOARD_PORT={{ pi_dashboard_port }}
+Environment=DASHBOARD_HOST={{ '127.0.0.1' if pi_dashboard_bind == '0.0.0.0' else pi_dashboard_bind }}
+DynamicUser=yes
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

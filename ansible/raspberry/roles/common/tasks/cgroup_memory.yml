@@ -1,5 +1,5 @@
 ---
-# Docker memory stats (docker stats / Homepage / Glances / Beszel) need cgroup memory accounting.
+# Docker memory stats (docker stats / Pi Dashboard / Glances / Beszel) need cgroup memory accounting.
 # cmdline.txt is a single line: append the flags only if they are missing.
 - name: Enable cgroup memory accounting in cmdline.txt
   ansible.builtin.lineinfile:

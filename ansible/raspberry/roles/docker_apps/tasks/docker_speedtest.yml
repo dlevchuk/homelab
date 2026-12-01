@@ -38,7 +38,7 @@
       PGID: "{{ docker_gid }}"
       TZ: "{{ timezone }}"
       APP_KEY: "{{ (speedtest_app_key.content | b64decode) | trim }}"
-      APP_URL: "http://{{ homepage_host | default(ansible_host) }}:8765"
+      APP_URL: "http://{{ ansible_host }}:8765"
       DB_CONNECTION: sqlite
       SPEEDTEST_SCHEDULE: "{{ speedtest_schedule | default('0 */6 * * *') }}"
       DISPLAY_TIMEZONE: "{{ timezone }}"

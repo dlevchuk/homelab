@@ -339,7 +339,7 @@ def get_bme280_reading():
     """Return a cached BME280 reading, retrying sensor setup after an error."""
     global bme_reader, bme_last_read, bme_last_result
     if not BME_ENABLED:
-        return dict(bme_last_result, error="Sensor moved to Raspberry Pi 5")
+        return dict(bme_last_result, error="BME280 is disabled")
     with bme_lock:
         now = time.monotonic()
         if now - bme_last_read < BME_READ_INTERVAL:

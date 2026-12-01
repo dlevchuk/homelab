@@ -1,0 +1,180 @@
+# Raspberry Pi Dashboard
+
+[← Documentation](index.md)
+
+The `pi_dashboard` Ansible role deploys the same service dashboard on Pi 4 and Pi 5.
+
+| Host | Dashboard | Container | Sensors & Pins |
+| --- | --- | --- | --- |
+| Pi 4 | `http://<pi4-host>:3005/` | `pi-dashboard` | Off |
+| Pi 5 | `http://<pi5-host>:8080/` | `pi5-dashboard` | On |
+| Pi Zero | [Telemetry and outages](thermal-camera.md) | `thermal-web.service` | Managed by `thermal_cam` |
+
+## Services and bookmarks
+
+Service cards link to their web interfaces and show local container state, CPU, memory and cumulative RX/TX where available. Unlisted containers can be discovered automatically. Linked cards show HTTP availability and round-trip time from the dashboard host. Redirects and authentication challenges count as reachable. The availability summary and incident journal show outages and their duration. Container and host metrics refresh every 15 seconds, with timestamps when data becomes stale.
+
+Host Status shows uptime, load, CPU, RAM and root disk usage, plus one hour of CPU and RAM history. The helper retains up to 24 hours of samples and completed incidents and keeps current outages until recovery. The database survives service restarts. On Pi 5, Portainer, Dozzle and Beszel link to the Pi 4 hubs while displaying metrics from the local agents.
+
+## Configuration
+
+Set these values in inventory group or host variables and apply the `pi_dashboard` tag. Each instance operates on the host where it is deployed.
+
+| Variable | Purpose |
+| --- | --- |
+| `enable_pi_dashboard` | Deploy the dashboard and its local helper. |
+| `pi_dashboard_instance` | Instance name for Docker, systemd, and storage directories. Keep it stable to retain the same history. |
+| `pi_dashboard_title`, `pi_dashboard_favicon` | Page title and favicon stem. The repository supplies numbered Pi 4 and Pi 5 favicons and a generic Raspberry Pi logo. |
+| `pi_dashboard_bind`, `pi_dashboard_port` | Host IPv4 address and HTTP port. The default bind is `0.0.0.0`. The dashboard relies on network access controls. |
+| `pi_dashboard_sensors` | Show **Sensors & Pins** and serve `/sensors`. The current wiring view is designed for the Pi 5 hardware profile. |
+| `pi_dashboard_pi5_hardware` | Enable the RP1, SPI, fan, and LED MQTT integration for the wired Pi 5. Leave disabled on services-only hosts. The Pi 5 hardware API remains available to Home Assistant when only the tab is hidden. |
+| `pi_dashboard_discover_containers`, `pi_dashboard_hidden_containers` | Enable discovery and omit selected unlisted Docker container names. |
+| `pi_dashboard_services`, `pi_dashboard_bookmarks` | Override the generated catalogs with grouped lists of cards or bookmarks. Defaults use the role’s catalog templates and service flags. |
+
+Ansible writes one `dashboard.json` to `/opt/<instance>/config/` and mounts that directory read-only in Docker. The web app and host helper read the same file. Edit inventory variables on managed hosts and reapply the role. The JSON controls the content, and the role still controls listening addresses, hardware permissions and the local socket.
+
+```json
+{
+  "title": "Raspberry Pi 4",
+  "favicon": "favicon-pi4",
+  "sensors": false,
+  "docker": {
+    "discover": true,
+    "hiddenContainers": ["pi-dashboard"]
+  },
+  "services": {
+    "Tools": [
+      {
+        "name": "Portainer",
+        "url": "http://pi4.example:9000",
+        "description": "Docker management",
+        "icon": "portainer",
+        "container": "portainer"
+      }
+    ]
+  },
+  "bookmarks": {
+    "Documentation": [
+      {"name": "Ansible", "url": "https://docs.ansible.com/"}
+    ]
+  }
+}
+```
+
+Group and card order follow the file. Use `siteMonitor` on a service to check a URL different from its link, or set it to `false` to skip that check. Use a PNG filename stem for `icon`. The icon folder includes a Docker fallback. Service links and bookmarks use absolute HTTP(S) URLs.
+
+## Standalone Docker
+
+Copy the role's `files/` directory as the Docker build context, or share the portable ZIP. The bundle includes the Dockerfile, Compose file, application, example JSON, favicons and static assets. Start with `cp dashboard.example.json dashboard.json` followed by `docker compose up -d --build`. The default published address is `127.0.0.1:8080`. See the [standalone instructions](../ansible/raspberry/roles/pi_dashboard/files/README.md) for port overrides and configuration reload.
+
+Standalone Docker checks HTTP availability as well as serving the catalog and bookmarks. Its checks run inside the container, so use a reachable hostname or a container network address for the probe. Current availability and outage start times reset when the standalone container stops. The Ansible profile adds persistent outage and host history, Docker metrics and discovery, and optional hardware controls through the host helper.
+
+### Image releases
+
+The `Dashboard image` workflow builds and smoke-tests Linux AMD64 and ARM64 on pull requests that change the portable application. To publish, tag a commit already merged to `main` with `dashboard-vMAJOR.MINOR.PATCH`. The workflow uploads both tested images and publishes one multi-platform tag, for example `ghcr.io/dlevchuk/pi-dashboard:v1.0.0`. Package access is managed in GHCR.
+
+Recipients of a published image need only `compose.release.yaml` and `dashboard.json`. Set `DASHBOARD_IMAGE` to the published tag. The source-based Compose build remains available.
+
+## Runtime and data
+
+The dashboard runs in Docker as the host user's UID/GID, with a read-only filesystem, no added capabilities, and no Docker socket mount. The host helper supplies telemetry over a local Unix socket. GPIO and SPI devices are mapped only for the Pi 5 hardware profile. The dashboard image is built with BuildKit on the Pi. An uncached build requires access to its package and image registries.
+
+| Runtime | Path or name |
+| --- | --- |
+| Image and build sources | `local/<instance>:latest`, `/opt/<instance>/` |
+| Host helper unit | `<instance>-host.service` |
+| Socket | `/run/<instance>-host/api.sock` |
+| History | `/var/lib/<instance>-host/monitoring.sqlite3` |
+
+Both dashboard URLs keep their existing network exposure. The Pi 5 keeps its existing instance name, hardware API paths, MQTT bridge, and history directory. The Docker health check uses `/api/health` to confirm the host helper is reachable.
+
+## Hardware
+
+
+| Device | Signal | Physical pin |
+| --- | --- | --- |
+| WS2813 LEDs | SPI0 MOSI (BCM GPIO10) | 19 |
+| MH-FMD buzzer | BCM GPIO24 | 18 |
+| HC-SR505 PIR | BCM GPIO25 | 22 |
+| SC1148 cooler | Blue PWM (BCM GPIO18) / yellow tach (BCM GPIO23) | 12 / 16 |
+| Breadboard common ground | GND | 20 |
+
+The red SC1148 wire goes to the breadboard +5 V rail. The black wire goes to the shared GND rail. The YwRobot 545043 powers the breadboard's +5 V rail, including the cooler. GPIO18 carries the PWM signal, not the cooler's power supply. The RTC battery uses the separate `J5 / BAT` connector. The GPIO pinout labels physical pins 2 and 4 as 5 V; the breadboard has its own power supply.
+
+Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.
+
+Fan thresholds are 45 / 55 / 65 / 72 °C with 5 °C hysteresis. Each overlay parameter is on a separate short `dtparam` line: a previous long line was truncated by firmware. See the [Raspberry Pi config.txt limit](https://www.raspberrypi.com/documentation/computers/config_txt.html). Current live thresholds were also corrected through sysfs without reboot. Other overlay changes still require reboot.
+
+“Auto” immediately selects the temperature-appropriate cooling state. Maximum/off are temporary state commands; the kernel's `step_wise` policy remains active. Fan status uses tachometer and PWM; the dashboard does not measure the +5 V supply voltage.
+
+## Interface and hardware errors
+
+The dashboard handles HTTP requests concurrently and gives idle connections
+five seconds to send data. If the UI stalls, compare local requests to `/sensors`
+and `/api/status` with the Docker health status before restarting the container.
+
+The hardware page shares the services page palette and card styling. In the pinout legend, muted copper indicates 5 V, ochre indicates 3.3 V, and green indicates GPIO. “Wiring & GPIO” combines the header and breadboard, highlights related modules/pins, and optionally shows all 40 pins. Supply/wiring details are collapsible. GPIO states use readable names; physical pin numbers and BCM GPIO remain separate.
+
+Connection status reflects successful API polling. The initial loading label is shown only before the first response; normal background polling keeps “Connected” visible without blinking. Errors/timeouts dim stale readings. PIR, GPIO, SPI and tachometer errors are separate; unavailable PIR is not shown as “no motion,” and missing tachometer is distinct from zero RPM. Failed GPIO/SPI initialization requires restarting the container after correcting the underlying device/permission problem.
+
+The hardware dashboard shows live PIR state, last motion and an in-memory session counter. Use Home Assistant for recorded motion history.
+
+LED modes change only after successful SPI transfer. Transfer failure returns HTTP 503; background effect failure also makes the UI state unconfirmed. WS2813 has no feedback channel: successful SPI transfer does not prove physical illumination. Brightness 0–100% scales output RGB without changing the selected source color and applies to rainbow. Brightness defaults to 100% after restart. Off retains the last source RGB; startup and graceful shutdown send an off frame.
+
+### WS2813 in Home Assistant
+
+When local Mosquitto and Home Assistant's MQTT integration are running, the
+`pi5-led-mqtt.service` bridge discovers **WS2813-2** as one RGB light. Its
+controls support on/off, color, brightness, and **Solid** or **Rainbow**.
+The bridge uses Mosquitto on `127.0.0.1:1883`. The dashboard remains the
+SPI owner. It reports the current light state to Home Assistant, including
+changes made from the Pi dashboard, within about two seconds. A dashboard or
+SPI error marks the light unavailable.
+
+Check the bridge with `journalctl -u pi5-led-mqtt -b` and check its source
+state at `http://127.0.0.1:8080/api/leds/state` from the Pi.
+
+## Deploy and recovery
+
+```sh
+ansible-playbook -i ansible/raspberry/hosts ansible/raspberry/site.yml \
+  --limit rpi-pi4,rpi-pi5 --tags pi_dashboard
+```
+
+To preview a revision on another port, use `--limit rpi-pi4 --extra-vars pi_dashboard_port=3006` with the dashboard tag. This updates the existing instance. To recover, deploy a known-good revision. See the [Pi 5 post-start checklist](pi5-online-checklist.md) for hardware and MQTT verification.
+
+```sh
+# Substitute pi5-dashboard on Pi 5.
+docker logs --tail 100 pi-dashboard
+systemctl status pi-dashboard-host
+journalctl -u pi-dashboard-host -b
+curl --unix-socket /run/pi-dashboard-host/api.sock http://localhost/status
+```
+
+## Pi 5 in Home Assistant
+
+Open **Pi 5** in the Home Assistant sidebar. The responsive layout groups
+host and fan readings, motion and hardware controls, planned outages from
+Pi Zero, and a 12-hour history. On wider screens, sections sit side by side.
+The WS2813-2 tile includes a brightness slider. The motion event counter
+starts over when the Pi 5 dashboard process restarts.
+
+**Beep** plays one short tone. **Motion alert** plays two short tones and
+flashes the pair red for five seconds when the PIR records new motion.
+The previous LED setting resumes after the alert. A manual LED command
+overrides the flash. The Pi 5 dashboard's own alarm toggle uses the same
+signal and takes over triggering it when enabled.
+
+The **Fan output** tile shows the PWM percentage. Use **Open Pi 5 Dashboard**
+to open wiring, GPIO and fan controls.
+
+The Home Assistant package polls Pi Zero once a minute and Pi 5's local
+dashboard every 15 seconds. When the outage schedule is stale or unreachable,
+the reminder is suppressed. The reminder sends one Companion app notification
+per scheduled slot, up to 15 minutes before it starts. If you replace the phone,
+update the `notify.mobile_app_…` action in the package.
+
+The `ha_homelab` Ansible tag deploys this package and its dashboard on Pi 5.
+The role validates the Home Assistant configuration before restarting the
+container. Existing Home Assistant integrations and dashboards stay in their
+own configuration.

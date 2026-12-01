@@ -33,15 +33,14 @@ and roles:
 
 | Changed path under `ansible/raspberry/` | Host | Tag |
 | --- | --- | --- |
-| `roles/pi5_dashboard/**` | `rpi-pi5` | `pi5_dashboard` |
+| `roles/pi_dashboard/**` | `rpi-pi4,rpi-pi5` | `pi_dashboard` |
 | `roles/thermal_cam/**` | `rpi-zero` | `thermal_cam` |
 
-Changes to more than one listed component combine their hosts and tags. Shared
-changes, including Homepage templates used by both dashboards, trigger a full
-deployment. CI also uses a full deployment when it cannot establish the push
-diff or the previous commit has no successful push deployment. A scoped
-deployment fails if a selected host is offline, so a later push can fall back
-to the full playbook.
+Changes to more than one listed component combine their hosts and tags. Changes
+outside the listed roles trigger a full deployment. CI also uses a full
+deployment when it cannot establish the push diff or the previous commit has no
+successful push deployment. A scoped deployment fails if a selected host is
+offline, so a later push can fall back to the full playbook.
 
 Pull requests changing the Raspberry Pi playbook or its deployment scripts
 run a syntax check, the basic ansible-lint profile, ShellCheck, and yamllint.
@@ -147,15 +146,15 @@ seven compressed archives and a 10 MiB threshold. Ansible-managed Docker contain
 use three 10 MiB log files each. The first full deployment may recreate containers
 to apply these limits. See [policy, overrides and verification](logging.md).
 
-The `pi5_dashboard` role deploys the Docker hardware dashboard and its local host helper. The former dashboard systemd unit is retired; persistent history stays in `/home/pi/docker/pi5-dashboard`. See [Pi 5 hardware app](pi5-dashboard.md) for operation and recovery.
+The `pi_dashboard` role deploys the Docker dashboard and its local host helper on Pi 4 and Pi 5. History is stored in `/var/lib/<instance>-host/monitoring.sqlite3`. See the [dashboard guide](pi-dashboard.md) for configuration and recovery.
 
 ## MeTube on Pi 4
 
 Open MeTube over Tailscale at `http://raspberrypi.tail72e9f.ts.net:8081`
-or from the Pi 4 Homepage. MeTube binds to the Pi 4 Tailscale IPv4 address
+or from the Pi 4 Dashboard. MeTube binds to the Pi 4 Tailscale IPv4 address
 and relies on tailnet access controls.
 
 Downloads and queue state persist in `/home/pi/docker/metube/downloads`.
 This directory is under the Docker backup root, so large downloads can
-increase archive size. To deploy MeTube and refresh its Homepage card, limit
-the Raspberry Pi playbook to `rpi-pi4` and use `--tags metube,homepage`.
+increase archive size. To deploy MeTube and refresh its dashboard card, limit
+the Raspberry Pi playbook to `rpi-pi4` and use `--tags metube,pi_dashboard`.

@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import call, patch
 
-SCRIPT = Path(__file__).resolve().parents[1] / "ansible/raspberry/roles/pi5_dashboard/files/pi5_led_mqtt.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "ansible/raspberry/roles/pi_dashboard/files/pi5_led_mqtt.py"
 spec = importlib.util.spec_from_file_location("pi5_led_mqtt", SCRIPT)
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)

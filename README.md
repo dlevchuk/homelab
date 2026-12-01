@@ -25,7 +25,7 @@ Other hosts are managed manually; see the [deployment guide](docs/deployment.md#
 
 | Area | Documentation |
 | --- | --- |
-| Pi 5 dashboard | [Services, bookmarks, sensors and GPIO controls](docs/pi5-dashboard.md) |
+| Pi 4 and Pi 5 dashboard | [Services, bookmarks and optional hardware controls](docs/pi-dashboard.md) |
 | Pi 5 pending work | [Post-start checklist for MQTT, image pins, Wi-Fi backup and dashboard deployment](docs/pi5-online-checklist.md) |
 | Pi 5 assistant | [Hermes: setup and personal Telegram integration](docs/hermes.md) |
 | Wishlist monitoring | [Changedetection.io and price synchronization](docs/wishlist.md) |

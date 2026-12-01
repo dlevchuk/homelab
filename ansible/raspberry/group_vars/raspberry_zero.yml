@@ -3,4 +3,7 @@
 enable_beszel_agent: true
 thermal_chernihiv_outage_group: "5.1"
 
+# BME280 is disconnected.
+thermal_bme_enabled: false
+
 # Wi-Fi: Pi Zero uses NetworkManager (default)

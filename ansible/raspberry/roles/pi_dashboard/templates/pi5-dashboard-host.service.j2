@@ -1,0 +1,26 @@
+[Unit]
+Description=Raspberry Pi dashboard host helper
+
+[Service]
+Type=simple
+User=root
+Group={{ ansible_user | default('pi') }}
+RuntimeDirectory={{ pi_dashboard_instance }}-host
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+StateDirectory={{ pi_dashboard_instance }}-host
+StateDirectoryMode=0750
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DASHBOARD_HOST_SOCKET=/run/{{ pi_dashboard_instance }}-host/api.sock
+Environment=DASHBOARD_CONFIG=/opt/{{ pi_dashboard_instance }}/config/dashboard.json
+Environment=DASHBOARD_PI5_HARDWARE={{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}
+WorkingDirectory=/opt/{{ pi_dashboard_instance }}-host
+ExecStart=/usr/bin/python3 /opt/{{ pi_dashboard_instance }}-host/pi5_host_helper.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -16,13 +16,12 @@
       tags: [thermal_cam]
   when: boot_dir is not defined
 
-- name: Enable SPI (BME280)
+- name: Configure SPI for BME280
   ansible.builtin.lineinfile:
     path: "{{ boot_dir }}/config.txt"
     regexp: '^#?dtparam=spi='
-    line: 'dtparam=spi=on'
+    line: "dtparam=spi={{ 'on' if thermal_bme_enabled else 'off' }}"
   notify: Reboot thermal Pi
-  when: thermal_bme_enabled
 
 - name: Add user to hardware groups
   ansible.builtin.user:

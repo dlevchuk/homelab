@@ -7,17 +7,6 @@ docker_uid: "1000"
 docker_gid: "1000"
 timezone: "Europe/Kiev"
 
-homepage_host: "{{ ansible_host }}"
-# Override per host group in group_vars/raspberry_pi4.yml / raspberry_pi5.yml
-homepage_allowed_hosts: "{{ ansible_host }}:3005"
-
-# Homepage look (override per host group)
-# colors: slate gray zinc neutral stone amber yellow lime green emerald teal
-#         cyan sky blue indigo violet purple fuchsia pink rose red white
-homepage_title: "Raspberry Pi"
-homepage_theme: "dark"
-homepage_color: slate
-
 # Portainer initial admin credentials (min 12 characters)
 # Better: override via ansible-vault / env (PORTAINER_ADMIN_PASSWORD)
 portainer_admin_password: "{{ lookup('env', 'PORTAINER_ADMIN_PASSWORD') | default('RaspberryAdmin123!', true) }}"
@@ -60,7 +49,6 @@ docker_restore_dir: "/var/tmp/docker-restore"
 docker_restore_force: false
 
 # Enabled active services
-enable_homepage: true
 enable_portainer: true         # Portainer hub (UI)
 enable_dozzle: true            # Dozzle hub (UI)
 enable_uptime_kuma: true
@@ -91,8 +79,8 @@ hermes_uid: "10000"
 hermes_gid: "10000"
 hermes_web_enabled: false
 hermes_bind_address: "127.0.0.1"
-hermes_web_public_url: "http://{{ homepage_host }}:9120"
-hermes_dashboard_public_url: "http://{{ homepage_host }}:9119"
+hermes_web_public_url: "http://{{ ansible_host }}:9120"
+hermes_dashboard_public_url: "http://{{ ansible_host }}:9119"
 hermes_tailscale_serve: false
 hermes_tailscale_hostname: "{{ ansible_host }}"
 # Docker bridge gateway seen as the source of the host's reverse proxy.
@@ -127,7 +115,6 @@ gitea_image: docker.gitea.com/gitea:1.27.3-rootless
 gitea_port: 3030
 
 # Image references can be pinned per host inventory group.
-homepage_image: ghcr.io/gethomepage/homepage:latest
 uptime_kuma_image: louislam/uptime-kuma:latest
 dozzle_image: amir20/dozzle:latest
 portainer_image: portainer/portainer-ce:latest

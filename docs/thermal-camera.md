@@ -2,7 +2,7 @@
 
 [← Documentation](index.md) · [Source files](../ansible/raspberry/roles/thermal_cam/)
 
-The `thermal_cam` Ansible role deploys the Pi Zero dashboard for outage schedules and host telemetry, with a Raspberry Pi favicon marked **0** to distinguish it from Pi 5’s **5** favicon. The same dashboard collects and displays BME280 readings over SPI0.
+The `thermal_cam` Ansible role deploys the Pi Zero dashboard for outage schedules and host telemetry, with a Raspberry Pi favicon marked **0** to distinguish it from Pi 5’s **5** favicon. The dashboard supports BME280 readings over SPI0. BME280 polling and SPI are currently disabled on Pi Zero while the sensor is disconnected.
 
 The dashboard serves HTML, CSS and JavaScript from `thermal-static/`.
 Settings updates, reboot, and shutdown require POST with an
@@ -29,7 +29,7 @@ Power off both boards and the breadboard supply before moving the sensor. Connec
 | `SDO` | 21 | GPIO9 / SPI0 MISO |
 | `CSB` | 24 | GPIO8 / SPI0 CE0 |
 
-The role enables SPI with `dtparam=spi=on` and uses `/dev/spidev0.0`. A BME280 responds with chip ID `0x60`. Open the Pi Zero dashboard at `http://<zero-host>:8080/` to see the readings and charts, or check `/health` for `bme280.available`. The database at `/home/pi/thermal_recordings/thermal.db` stores BME280 and outage history. The systemd timer syncs both with Supabase when credentials are configured.
+After reconnecting the sensor, set `thermal_bme_enabled: true` in `group_vars/raspberry_zero.yml` and deploy the role. The role sets `dtparam=spi=on` and reboots Pi Zero when the boot setting changes. With the sensor disabled, it sets `dtparam=spi=off`. Failed sensor initialization closes the SPI descriptor before the next retry. A BME280 responds with chip ID `0x60`. Open the Pi Zero dashboard at `http://<zero-host>:8080/` to see the readings and charts, or check `/health` for `bme280.available`. The database at `/home/pi/thermal_recordings/thermal.db` stores BME280 and outage history. The systemd timer syncs both with Supabase when credentials are configured.
 
 ## Goodreads and IMDb
 

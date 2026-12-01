@@ -1,0 +1,26 @@
+{
+  "title": "Raspberry Pi Dashboard",
+  "favicon": "raspberry-pi",
+  "sensors": false,
+  "docker": {
+    "discover": true,
+    "hiddenContainers": []
+  },
+  "services": {
+    "Infrastructure": [
+      {
+        "name": "Docker",
+        "url": "https://www.docker.com/",
+        "icon": "docker"
+      }
+    ]
+  },
+  "bookmarks": {
+    "Documentation": [
+      {
+        "name": "Docker Docs",
+        "url": "https://docs.docker.com/"
+      }
+    ]
+  }
+}

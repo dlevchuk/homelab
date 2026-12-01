@@ -1,0 +1,187 @@
+---
+
+{% set app_host = ansible_host %}
+
+- Infrastructure:
+{% if enable_portainer | default(true) %}
+    - Portainer:
+        icon: portainer
+        href: http://{{ app_host }}:9000
+        description: {{ ("Docker container management") | to_json }}
+        container: portainer
+        siteMonitor: http://{{ app_host }}:9000
+{% elif portainer_hub_url is defined %}
+    - Portainer:
+        icon: portainer
+        href: {{ portainer_hub_url }}
+        description: {{ ("Docker management (hub on Pi 4, agent here)") | to_json }}
+{% if enable_portainer_agent | default(false) | bool %}
+        container: portainer_agent
+{% endif %}
+        siteMonitor: {{ portainer_hub_url }}
+{% endif %}
+
+{% if enable_dozzle | default(true) %}
+    - Dozzle:
+        icon: dozzle
+        href: http://{{ app_host }}:8888
+        description: {{ ("Real-time container log viewer") | to_json }}
+        container: dozzle
+        siteMonitor: http://{{ app_host }}:8888
+{% elif dozzle_hub_url is defined %}
+    - Dozzle:
+        icon: dozzle
+        href: {{ dozzle_hub_url }}
+        description: {{ ("Container logs (hub on Pi 4, agent here)") | to_json }}
+{% if enable_dozzle_agent | default(false) | bool %}
+        container: dozzle-agent
+{% endif %}
+        siteMonitor: {{ dozzle_hub_url }}
+{% endif %}
+
+{% if enable_uptime_kuma | default(true) %}
+    - Uptime Kuma:
+        icon: uptime-kuma
+        href: http://{{ app_host }}:3001
+        description: {{ ("Self-hosted uptime monitor") | to_json }}
+        container: uptime-kuma
+        siteMonitor: http://{{ app_host }}:3001
+{% endif %}
+
+{% if enable_beszel | default(false) %}
+    - Beszel:
+        icon: beszel
+        href: http://{{ app_host }}:8090
+        description: {{ ("Lightweight server & Docker monitoring") | to_json }}
+        container: beszel
+        siteMonitor: http://{{ app_host }}:8090
+{% elif beszel_hub_url is defined %}
+    - Beszel:
+        icon: beszel
+        href: {{ beszel_hub_url }}
+        description: {{ ("Server monitoring (hub on Pi 4, agent here)") | to_json }}
+{% if enable_beszel_agent | default(false) | bool %}
+        container: beszel-agent
+{% endif %}
+        siteMonitor: {{ beszel_hub_url }}
+{% endif %}
+
+{% if enable_adguard | default(false) %}
+    - AdGuard Home:
+        icon: adguard-home
+        href: http://{{ app_host }}:3000
+        description: {{ ("Network-wide ad blocking & DNS") | to_json }}
+        container: adguardhome
+        siteMonitor: http://{{ app_host }}:3000
+{% endif %}
+
+- Applications:
+{% if 'raspberry_pi4' in group_names and enable_gitea | bool %}
+    - Gitea:
+        icon: gitea
+        href: http://{{ ansible_host }}:{{ gitea_port }}/
+        description: {{ ("GitHub mirrors · Tailscale") | to_json }}
+        container: gitea
+{% endif %}
+{% if enable_changedetection | default(false) | bool %}
+    - Changedetection:
+        icon: changedetection
+        href: {{ changedetection_public_url if changedetection_tailscale_enabled else "http://localhost:" ~ changedetection_port }}
+        description: {{ ("Wishlist prices · " ~ ("Tailscale" if changedetection_tailscale_enabled else "SSH tunnel")) | to_json }}
+        container: changedetection
+{% elif changedetection_hub_url is defined %}
+    - Changedetection:
+        icon: changedetection
+        href: {{ changedetection_hub_url }}
+        description: {{ ("Wishlist prices · hosted on Pi 4") | to_json }}
+        siteMonitor: {{ changedetection_hub_url }}
+{% endif %}
+{% if enable_hermes | default(false) | bool and hermes_web_enabled | default(false) | bool %}
+    - Hermes:
+        icon: mdi-robot
+        href: {{ hermes_web_public_url }}
+        description: {{ ("AI agent · Web chat & Telegram") | to_json }}
+        container: hermes
+{% endif %}
+
+{% if enable_pi_dashboard | default(false) | bool and pi_dashboard_sensors | default(false) | bool %}
+    - Pi 5 Sensors:
+        icon: raspberry-pi
+        href: http://{{ app_host }}:{{ pi_dashboard_port | default(8080) }}/sensors
+        description: {{ ("Sensors and GPIO pinout") | to_json }}
+        container: {{ pi_dashboard_instance }}
+{% endif %}
+
+    - Syncthing:
+        icon: syncthing
+        href: http://{{ app_host }}:8384
+        description: {{ ("Continuous file synchronization") | to_json }}
+        container: syncthing
+        siteMonitor: http://{{ app_host }}:8384
+
+{% if enable_metube | default(false) | bool %}
+    - MeTube:
+        icon: metube
+        href: http://{{ app_host }}:8081
+        description: {{ ("Media download queue") | to_json }}
+        container: metube
+{% endif %}
+
+    - Speedtest:
+        icon: speedtest-tracker
+        href: http://{{ app_host }}:8765
+        description: {{ ("Network speed monitoring") | to_json }}
+        container: speedtest
+        siteMonitor: http://{{ app_host }}:8765
+
+    - Glances:
+        icon: glances
+        href: http://{{ app_host }}:61208
+        description: {{ ("System monitoring tool") | to_json }}
+        container: glances
+        siteMonitor: http://{{ app_host }}:61208
+
+{% if enable_home_assistant | default(false) %}
+    - Home Assistant:
+        icon: home-assistant
+        href: http://{{ app_host }}:8123
+        description: {{ ("Home automation platform") | to_json }}
+        container: homeassistant
+        siteMonitor: http://{{ app_host }}:8123
+{% endif %}
+
+{% if enable_duplicati | default(false) %}
+    - Duplicati:
+        icon: duplicati
+        href: http://{{ app_host }}:8200
+        description: {{ ("Secure backup software") | to_json }}
+        container: duplicati
+        siteMonitor: http://{{ app_host }}:8200
+{% endif %}
+
+{% if enable_thunderbird | default(false) %}
+    - Thunderbird:
+        icon: thunderbird
+        href: http://{{ app_host }}:9080
+        description: {{ ("Web-based email client") | to_json }}
+        container: thunderbird
+        siteMonitor: http://{{ app_host }}:9080
+{% endif %}
+
+{% if enable_freshrss | default(false) %}
+    - FreshRSS:
+        icon: freshrss
+        href: http://{{ app_host }}:9191
+        description: {{ ("Self-hosted RSS feed aggregator") | to_json }}
+        container: freshrss
+        siteMonitor: http://{{ app_host }}:9191
+{% endif %}
+
+{% if enable_music_assistant | default(false) %}
+    - Music Assistant:
+        icon: music-assistant
+        href: http://{{ app_host }}:8095
+        description: {{ ("Music library & multi-room player manager") | to_json }}
+        container: music-assistant
+        siteMonitor: http://{{ app_host }}:8095
+{% endif %}

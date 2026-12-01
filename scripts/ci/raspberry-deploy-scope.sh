@@ -9,28 +9,28 @@ if [[ "$EVENT" == push ]]; then
   changed=$(mktemp)
   if git merge-base --is-ancestor "$BEFORE" "$AFTER" 2>/dev/null &&
      git diff --name-only --no-renames -z "$BEFORE" "$AFTER" -- ansible/raspberry .github/workflows/ansible.yml > "$changed"; then
-    pi5_dashboard=false
+    pi_dashboard=false
     thermal_cam=false
     shared=false
     while IFS= read -r -d '' path; do
       case "$path" in
-        ansible/raspberry/roles/pi5_dashboard/*) pi5_dashboard=true ;;
+        ansible/raspberry/roles/pi_dashboard/*) pi_dashboard=true ;;
         ansible/raspberry/roles/thermal_cam/*) thermal_cam=true ;;
         *) shared=true ;;
       esac
     done < "$changed"
 
     # Missing or superseded runs can leave changes from an earlier push pending.
-    if [[ "$shared" == false ]] && { "$pi5_dashboard" || "$thermal_cam"; }; then
+    if [[ "$shared" == false ]] && { "$pi_dashboard" || "$thermal_cam"; }; then
       previous=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ansible.yml/runs" \
         -f branch=main -f event=push -f status=success -f head_sha="$BEFORE" \
         --jq '.total_count' 2>/dev/null) || previous=0
       if [[ "$previous" =~ ^[1-9][0-9]*$ ]]; then
         hosts=()
         roles=()
-        if "$pi5_dashboard"; then hosts+=(rpi-pi5); fi
+        if "$pi_dashboard"; then hosts+=(rpi-pi4 rpi-pi5); fi
         if "$thermal_cam"; then hosts+=(rpi-zero); roles+=(thermal_cam); fi
-        if "$pi5_dashboard"; then roles+=(pi5_dashboard); fi
+        if "$pi_dashboard"; then roles+=(pi_dashboard); fi
         limit=$(IFS=,; echo "${hosts[*]}")
         tags=$(IFS=,; echo "${roles[*]}")
       fi

@@ -1,0 +1,121 @@
+name: Dashboard image
+
+on:
+  pull_request:
+    paths:
+      - 'ansible/raspberry/roles/pi_dashboard/files/**'
+      - '.github/workflows/dashboard-image.yml'
+  push:
+    tags:
+      - 'dashboard-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Build and test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check standalone availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t pi-dashboard:test ansible/raspberry/roles/pi_dashboard/files
+          config="$RUNNER_TEMP/dashboard.json"
+          cat > "$config" <<'JSON'
+          {"services":{"Smoke":[
+            {"name":"Dashboard","url":"http://127.0.0.1:8080/api/health"},
+            {"name":"Offline","url":"http://127.0.0.1:1"},
+            {"name":"Skipped","url":"http://127.0.0.1:2","siteMonitor":false}
+          ]}}
+          JSON
+          docker run -d --name dashboard-smoke -p 127.0.0.1:18080:8080 \
+            --mount "type=bind,source=$config,target=/etc/dashboard.json,readonly" \
+            -e DASHBOARD_CONFIG=/etc/dashboard.json pi-dashboard:test
+          trap 'docker logs dashboard-smoke; docker rm -f dashboard-smoke' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 \
+            http://127.0.0.1:18080/api/health
+          python3 - <<'PY'
+          import json
+          import time
+          from urllib.request import urlopen
+
+          for attempt in range(15):
+              with urlopen("http://127.0.0.1:18080/api/services", timeout=3) as response:
+                  payload = json.load(response)
+              checks = payload["checks"]
+              if checks:
+                  break
+              time.sleep(1)
+          assert not payload["host_monitoring"], payload
+          assert checks["http://127.0.0.1:8080/api/health"]["available"], checks
+          assert not checks["http://127.0.0.1:1"]["available"], checks
+          assert "http://127.0.0.1:2" not in checks, checks
+          PY
+      - name: Save tested image
+        if: github.ref_type == 'tag'
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: docker save pi-dashboard:test | gzip > "$RUNNER_TEMP/dashboard-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.ref_type == 'tag'
+        with:
+          name: dashboard-${{ matrix.arch }}
+          path: ${{ runner.temp }}/dashboard-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish version to GHCR
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^dashboard-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: dashboard-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/dashboard-images
+      - name: Push tested images and publish the multi-platform tag
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/pi-dashboard"
+          version="${GITHUB_REF_NAME#dashboard-}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for arch in amd64 arm64; do
+            docker load -i "$RUNNER_TEMP/dashboard-images/dashboard-$arch.tar.gz"
+            docker tag pi-dashboard:test "$image:$version-$arch"
+            docker push "$image:$version-$arch"
+          done
+          docker buildx imagetools create --tag "$image:$version" "$image:$version-amd64" "$image:$version-arm64"
+          docker buildx imagetools inspect "$image:$version"

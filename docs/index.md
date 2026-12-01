@@ -14,7 +14,7 @@
 
 ## Services and monitoring
 
-- [Pi Dashboard](pi5-dashboard.md) — service cards, host metrics, bookmarks, sensors and GPIO controls.
+- [Pi Dashboard](pi-dashboard.md) — service cards, host metrics, bookmarks, sensors and GPIO controls.
 - [Pi 5 post-start checklist](pi5-online-checklist.md) — pending MQTT, image pins, Vault and dashboard work.
 - [Hermes](hermes.md) — assistant and personal Telegram integration.
 - [Wishlist monitoring](wishlist.md) — Changedetection.io and price synchronization.

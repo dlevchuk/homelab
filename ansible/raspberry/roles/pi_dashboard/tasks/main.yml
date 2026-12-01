@@ -1,0 +1,274 @@
+---
+- name: Validate dashboard settings
+  ansible.builtin.assert:
+    that:
+      - pi_dashboard_instance is match('^[a-z0-9][a-z0-9-]*$')
+      - pi_dashboard_port | int > 0
+      - pi_dashboard_port | int < 65536
+      - not (pi_dashboard_sensors | bool) or (pi_dashboard_pi5_hardware | bool)
+    fail_msg: Use a valid instance name and port. Sensors & Pins requires the Pi 5 hardware profile.
+
+- name: Prepare Pi 5 hardware
+  when: pi_dashboard_pi5_hardware | bool
+  block:
+    - name: Install Pi 5 dashboard hardware dependencies
+      ansible.builtin.apt:
+        name:
+          - python3-libgpiod
+          - python3-spidev
+          - python3-paho-mqtt
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Determine Pi boot directory
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: boot_dir.yml
+        apply:
+          tags: [pi_dashboard]
+      when: boot_dir is not defined
+
+    - name: Enable SPI for the dashboard LEDs
+      ansible.builtin.lineinfile:
+        path: "{{ boot_dir }}/config.txt"
+        regexp: '^#?dtparam=spi='
+        line: 'dtparam=spi=on'
+      notify: Reboot Pi
+
+    - name: Install the SC1148 fan control command
+      ansible.builtin.template:
+        src: pi5-fan-control.j2
+        dest: /usr/local/sbin/pi5-fan-control
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: Create dashboard build and helper directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /opt/{{ pi_dashboard_instance }}
+    - /opt/{{ pi_dashboard_instance }}-host
+    - /opt/{{ pi_dashboard_instance }}/config
+
+- name: Copy container build sources
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/opt/{{ pi_dashboard_instance }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - Dockerfile
+    - pi5_dashboard.py
+    - dashboard_config.py
+    - service_checks.py
+    - dashboard.example.json
+    - favicon-pi5-v2.png
+    - favicon-pi5-v3.ico
+    - favicon-pi4.png
+    - favicon-pi4.ico
+
+- name: Copy dashboard static assets
+  ansible.builtin.copy:
+    src: static/
+    dest: /opt/{{ pi_dashboard_instance }}/static/
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Copy shared pinout assets
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/dashboard-pinout/"
+    dest: /opt/{{ pi_dashboard_instance }}/static/
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Remove the retired dashboard icon
+  ansible.builtin.file:
+    path: /opt/{{ pi_dashboard_instance }}/service-icons/watchtower.png
+    state: absent
+
+- name: Copy dashboard icons
+  ansible.builtin.copy:
+    src: service-icons/
+    dest: /opt/{{ pi_dashboard_instance }}/service-icons/
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Render dashboard.json
+  ansible.builtin.template:
+    src: dashboard.json.j2
+    dest: /opt/{{ pi_dashboard_instance }}/config/dashboard.json
+    mode: "0644"
+  register: dashboard_config
+  notify: Restart dashboard host helper
+
+- name: Copy host helper sources
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/opt/{{ pi_dashboard_instance }}-host/{{ item }}"
+    mode: "0644"
+  loop: [dashboard_config.py, service_checks.py, pi5_host_helper.py, pi5_host_metrics.py, pi5_dashboard_history.py]
+  notify: Restart dashboard host helper
+
+- name: Deploy host helper service
+  ansible.builtin.template:
+    src: pi5-dashboard-host.service.j2
+    dest: "/etc/systemd/system/{{ pi_dashboard_instance }}-host.service"
+    mode: "0644"
+  notify: Restart dashboard host helper
+
+- name: Configure the Pi 5 MQTT bridge
+  when: pi_dashboard_pi5_hardware | bool
+  block:
+    - name: Copy the WS2813 MQTT bridge
+      ansible.builtin.copy:
+        src: pi5_led_mqtt.py
+        dest: /opt/{{ pi_dashboard_instance }}-host/pi5_led_mqtt.py
+        mode: "0644"
+      notify: Restart pi5-led-mqtt
+
+    - name: Deploy the WS2813 MQTT bridge service
+      ansible.builtin.template:
+        src: pi5-led-mqtt.service.j2
+        dest: /etc/systemd/system/pi5-led-mqtt.service
+        mode: "0644"
+      notify: Restart pi5-led-mqtt
+
+    - name: Enable the WS2813 MQTT bridge
+      ansible.builtin.systemd:
+        name: pi5-led-mqtt
+        daemon_reload: true
+        enabled: true
+        state: started
+
+- name: Start host helper
+  ansible.builtin.systemd:
+    name: "{{ pi_dashboard_instance }}-host"
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Apply pending dashboard service changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure the BuildKit CLI plugin is installed
+  ansible.builtin.apt:
+    name: docker-buildx-plugin
+    state: present
+
+- name: Build dashboard image with the same BuildKit cache as local deployments
+  ansible.builtin.shell: |
+    set -eu
+    image=local/{{ pi_dashboard_instance }}:latest
+    before=$(docker image ls --no-trunc --quiet "$image")
+    docker build --pull=false --provenance=false --quiet --tag "$image" \
+      --build-arg "PI5_HARDWARE=$PI5_HARDWARE" /opt/{{ pi_dashboard_instance }}
+    after=$(docker image ls --no-trunc --quiet "$image")
+    if [ "$before" != "$after" ]; then
+      echo image-changed
+    fi
+  environment:
+    DOCKER_BUILDKIT: "1"
+    PI5_HARDWARE: "{{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}"
+  register: dashboard_image_build
+  changed_when: "'image-changed' in dashboard_image_build.stdout_lines"
+  retries: 3
+  delay: 10
+  until: dashboard_image_build.rc == 0
+
+- name: Find Pi 5 GPIO
+  when: pi_dashboard_pi5_hardware | bool
+  block:
+    - name: Find RP1 device without acquiring GPIO lines
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import gpiod
+            from pathlib import Path
+            devices = []
+            for path in Path('/dev').glob('gpiochip*'):
+                with gpiod.Chip(str(path)) as chip:
+                    if chip.get_info().label == 'pinctrl-rp1':
+                        devices.append(str(path.resolve()))
+            devices = sorted(set(devices))
+            assert len(devices) == 1, devices
+            print(devices[0])
+      register: dashboard_gpio_device
+      changed_when: false
+      check_mode: false
+
+- name: Read dashboard user identity
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ ansible_user | default('pi') }}"
+
+- name: Read Pi 5 hardware permissions
+  when: pi_dashboard_pi5_hardware | bool
+  block:
+    - name: Inspect device group permissions
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ dashboard_gpio_device.stdout }}"
+        - /dev/spidev0.0
+      register: dashboard_devices
+
+- name: Gather services before retiring the legacy dashboard
+  ansible.builtin.service_facts:
+  when: pi_dashboard_pi5_hardware | bool
+
+- name: Stop and disable legacy dashboard before acquiring hardware in Docker
+  ansible.builtin.systemd:
+    name: pi5-dashboard
+    state: stopped
+    enabled: false
+  when:
+    - pi_dashboard_pi5_hardware | bool
+    - "'pi5-dashboard.service' in ansible_facts.services"
+
+- name: Run dashboard container
+  community.docker.docker_container:
+    name: "{{ pi_dashboard_instance }}"
+    image: local/{{ pi_dashboard_instance }}:latest
+    state: started
+    restart_policy: unless-stopped
+    restart: "{{ dashboard_config.changed }}"
+    stop_timeout: 10
+    user: "{{ ansible_facts.getent_passwd[ansible_user | default('pi')][1] }}:{{ ansible_facts.getent_passwd[ansible_user | default('pi')][2] }}"
+    groups: "{{ dashboard_devices.results | map(attribute='stat.gid') | map('string') | unique | list if pi_dashboard_pi5_hardware | bool else [] }}"
+    devices: >-
+      {{ [dashboard_gpio_device.stdout ~ ':' ~ dashboard_gpio_device.stdout ~ ':rw',
+          '/dev/spidev0.0:/dev/spidev0.0:rw'] if pi_dashboard_pi5_hardware | bool else [] }}
+    cap_drop: [ALL]
+    security_opts: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,size=16m"
+    volumes:
+      - /run/{{ pi_dashboard_instance }}-host:/run/dashboard-host:ro
+      - /opt/{{ pi_dashboard_instance }}/config:/etc/dashboard:ro
+    env:
+      TZ: Europe/Kyiv
+      DASHBOARD_HOST_SOCKET: /run/dashboard-host/api.sock
+      DASHBOARD_CONFIG: /etc/dashboard/dashboard.json
+      DASHBOARD_PI5_HARDWARE: "{{ '1' if pi_dashboard_pi5_hardware | bool else '0' }}"
+    published_ports:
+      - "{{ pi_dashboard_bind }}:{{ pi_dashboard_port }}:8080"
+    log_driver: json-file
+    log_options:
+      max-size: 10m
+      max-file: "3"
+
+- name: Verify dashboard and host helper
+  ansible.builtin.uri:
+    url: "http://{{ '127.0.0.1' if pi_dashboard_bind == '0.0.0.0' else pi_dashboard_bind }}:{{ pi_dashboard_port }}/api/health"
+    status_code: 200
+  register: dashboard_http
+  retries: 10
+  delay: 3
+  until: dashboard_http.status == 200
+  when: not ansible_check_mode

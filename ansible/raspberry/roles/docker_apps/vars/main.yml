@@ -1,11 +1,5 @@
 ---
 docker_app_catalog:
-  homepage:
-    tag: homepage
-    file: docker_homepage.yml
-    containers:
-      - name: homepage
-        enabled: "{{ enable_homepage | bool }}"
   portainer:
     file: docker_portainer.yml
     containers:
