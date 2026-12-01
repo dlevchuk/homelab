@@ -3,35 +3,8 @@ views:
     path: diesel
     icon: mdi:gas-station
     type: sections
-    max_columns: 3
+    max_columns: 2
     sections:
-      - type: grid
-        cards:
-          - type: markdown
-            title: Diesel prices
-            grid_options:
-              columns: 12
-              rows: auto
-            content: |
-              {%- set prices = namespace(rows=[]) -%}
-              {%- for entity in integration_entities('ukraine_fuel_prices') -%}
-                {%- set name = state_attr(entity, 'friendly_name') or '' -%}
-                {%- set network = state_attr(entity, 'provider') -%}
-                {%- set price = states(entity) | float(none) -%}
-                {%- if name.endswith(' ДП') and network and price is not none and price > 0
-                       and not state_attr(entity, 'stale') -%}
-                  {%- set prices.rows = prices.rows + [{'network': network, 'price': price}] -%}
-                {%- endif -%}
-              {%- endfor -%}
-              {% if prices.rows -%}
-              {% for row in prices.rows | sort(attribute='network') | sort(attribute='price') | unique(attribute='network') -%}
-              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }} · [Map](https://www.google.com/maps/search/?api=1&query={{ (row.network ~ ' gas station near me') | urlencode }})
-              {% endfor %}
-
-              _Network prices may differ at individual stations._
-              {%- else -%}
-              No current diesel prices.
-              {%- endif %}
       - type: grid
         column_span: 2
         cards:
@@ -78,6 +51,35 @@ views:
       - type: grid
         cards:
           - type: heading
+            heading: Diesel prices
+            icon: mdi:gas-station
+          - type: markdown
+            grid_options:
+              columns: 12
+              rows: auto
+            content: |
+              {%- set prices = namespace(rows=[]) -%}
+              {%- for entity in integration_entities('ukraine_fuel_prices') -%}
+                {%- set name = state_attr(entity, 'friendly_name') or '' -%}
+                {%- set network = state_attr(entity, 'provider') -%}
+                {%- set price = states(entity) | float(none) -%}
+                {%- if name.endswith(' ДП') and network and price is not none and price > 0
+                       and not state_attr(entity, 'stale') -%}
+                  {%- set prices.rows = prices.rows + [{'network': network, 'price': price}] -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {% if prices.rows -%}
+              {% for row in prices.rows | sort(attribute='network') | sort(attribute='price') | unique(attribute='network') -%}
+              - **{{ '%.2f' | format(row.price) }} UAH/L** · {{ row.network }} · [Map](https://www.google.com/maps/search/?api=1&query={{ (row.network ~ ' gas station near me') | urlencode }})
+              {% endfor %}
+
+              _Network prices may differ at individual stations._
+              {%- else -%}
+              No current diesel prices.
+              {%- endif %}
+      - type: grid
+        cards:
+          - type: heading
             heading: Before you drive
             icon: mdi:road-variant
           - type: markdown
@@ -106,44 +108,36 @@ views:
           - type: button
             name: Traffic map
             icon: mdi:traffic-light-outline
+            icon_height: 24px
             tap_action:
               action: url
               url_path: https://www.waze.com/live-map/
             grid_options:
-              columns: 6
-              rows: 2
-          - type: button
-            name: My route
-            icon: mdi:navigation-variant-outline
-            tap_action:
-              action: url
-              url_path: https://www.waze.com/ul?favorite=work&navigate=yes
-            grid_options:
-              columns: 6
-              rows: 2
-      - type: grid
-        cards:
+              columns: 12
+              rows: 1
           - type: heading
             heading: Documents and insurance
             icon: mdi:card-account-details-outline
           - type: button
             name: Check insurance
             icon: mdi:shield-check-outline
+            icon_height: 24px
             tap_action:
               action: url
               url_path: https://mtsbu.ua/index.php/avtocivilka/perevirka-chinnosti-polisu
             grid_options:
               columns: 6
-              rows: 2
+              rows: 1
           - type: button
             name: Driver's Cabinet
             icon: mdi:card-account-details-outline
+            icon_height: 24px
             tap_action:
               action: url
               url_path: https://e-driver.mvs.gov.ua/e_service/my_e_services/
             grid_options:
               columns: 6
-              rows: 2
+              rows: 1
           - type: entities
             show_header_toggle: false
             entities:
