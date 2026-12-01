@@ -1,9 +1,9 @@
 views:
-  - title: Fuel Prices
+  - title: Car
     path: diesel
     icon: mdi:gas-station
     type: sections
-    max_columns: 1
+    max_columns: 3
     sections:
       - type: grid
         cards:
@@ -30,3 +30,35 @@ views:
               {%- else -%}
               No current diesel prices.
               {%- endif %}
+      - type: grid
+        column_span: 2
+        cards:
+          - type: history-graph
+            title: Diesel price history · 7 days
+            hours_to_show: 168
+            grid_options:
+              columns: full
+              rows: auto
+            entities:
+              - entity: sensor.autotrans_dp
+                name: Autotrans
+              - entity: sensor.brsm_nafta_dp
+                name: БРСМ-Нафта
+              - entity: sensor.bvs_dp_2
+                name: BVS
+              - entity: sensor.klo_dp_2
+                name: KLO
+              - entity: sensor.marshal_dp_2
+                name: Marshal
+              - entity: sensor.okko_dp_2
+                name: OKKO
+              - entity: sensor.parallel_dp
+                name: Parallel
+              - entity: sensor.socar_dp_2
+                name: SOCAR
+              - entity: sensor.ukrnafta_dp
+                name: UKRNAFTA
+              - entity: sensor.upg_dp_2
+                name: UPG
+              - entity: sensor.wog_dp_2
+                name: WOG

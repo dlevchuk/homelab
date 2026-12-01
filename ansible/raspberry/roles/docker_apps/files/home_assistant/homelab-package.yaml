@@ -184,7 +184,7 @@ lovelace:
       filename: homelab-electricity-dashboard.yaml
     fuel-prices:
       mode: yaml
-      title: Fuel Prices
-      icon: mdi:gas-station
+      title: Car
+      icon: mdi:car
       show_in_sidebar: true
       filename: homelab-fuel-dashboard.yaml
