@@ -95,7 +95,7 @@ The metrics override also persists samples and incidents to the dashboard SQLite
 
 ### Diagnostics and custom icons
 
-**Diagnostics** shows whether configuration loaded, SQLite is writable, Docker is connected, and how the latest HTTP probes responded. For startup errors, inspect the container logs. For custom icons, mount a read-only PNG directory to `/etc/dashboard/icons` or use the bundled `compose.icons.yaml` override. On managed hosts, place the PNGs in the `icons/` subdirectory of the mounted dashboard configuration directory and restart the dashboard. Set `icon` to the filename stem.
+The **Diagnostics** dialog in the dashboard header shows whether configuration loaded, SQLite is writable, Docker is connected, and how the latest HTTP probes responded. For startup errors, inspect the container logs. For custom icons, mount a read-only PNG directory to `/etc/dashboard/icons` or use the bundled `compose.icons.yaml` override. On managed hosts, place the PNGs in the `icons/` subdirectory of the mounted dashboard configuration directory and restart the dashboard. Set `icon` to the filename stem.
 
 ### Image releases
 

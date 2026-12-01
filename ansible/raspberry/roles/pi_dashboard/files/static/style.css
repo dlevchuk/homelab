@@ -74,14 +74,15 @@ header {
 
 [hidden] { display: none !important; }
 .dashboard-nav { display: flex; flex-wrap: wrap; gap: 6px; }
-.dashboard-nav a {
+.dashboard-nav a, .dashboard-nav button {
   border: 1px solid transparent;
   border-radius: 8px;
   color: var(--text-dim);
   padding: 6px 10px;
   text-decoration: none;
 }
-.dashboard-nav a:hover, .dashboard-nav a[aria-current="page"] {
+.dashboard-nav button { background: transparent; font: inherit; cursor: pointer; }
+.dashboard-nav a:hover, .dashboard-nav button:hover, .dashboard-nav a[aria-current="page"] {
   background: var(--card-bg);
   border-color: var(--border);
   color: var(--text);
@@ -771,7 +772,7 @@ button.service-check {
   font-family: inherit;
   text-align: left;
 }
-#http-details {
+#http-details, #diagnostics-dialog {
   margin: auto;
   width: min(90%, 400px);
   padding: 16px;
@@ -780,19 +781,20 @@ button.service-check {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
-#http-details::backdrop { background: rgba(0, 0, 0, .65); }
-#http-details h2 { font-size: 16px; }
+#http-details::backdrop, #diagnostics-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+#http-details h2, #diagnostics-dialog h2 { font-size: 16px; }
 #http-details p { margin: 8px 0 12px; white-space: pre-line; }
-#http-details button, #diagnostics-refresh, #history-period {
+#http-details button, #diagnostics-dialog button, #history-period {
   padding: 4px 8px;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
-.diagnostics-page { max-width: 720px; margin: auto; overflow-wrap: anywhere; }
+#diagnostics-dialog { width: min(92%, 560px); overflow-wrap: anywhere; }
+#diagnostics-title { margin-bottom: 12px; }
 #diagnostics-results dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
-#diagnostics-refresh { margin-top: 12px; }
+.diagnostics-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .latency-bars { display: flex; align-items: end; height: 24px; margin: 2px 0 6px; }
 .latency-bars span { flex: 1; min-width: 0; height: 2px; background: var(--border); }
 .latency-bars .latency-measured { background: var(--accent-blue); }

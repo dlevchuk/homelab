@@ -459,7 +459,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if not SENSORS and parsed.path in ("/sensors", "/sensors/"):
             self.send_error(404)
             return
-        if parsed.path in ("/", "/index.html", "/sensors", "/sensors/", "/diagnostics"):
+        if parsed.path == "/diagnostics":
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.end_headers()
+            return
+        if parsed.path in ("/", "/index.html", "/sensors", "/sensors/"):
             sensors = parsed.path.startswith("/sensors")
             current = 'aria-current="page"'
             page = (HTML_TEMPLATE

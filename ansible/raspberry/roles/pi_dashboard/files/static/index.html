@@ -19,7 +19,7 @@
     <nav class="dashboard-nav" aria-label="Dashboard pages">
       <a href="/" __SERVICES_CURRENT__>Services</a>
       __SENSORS_NAV__
-      <a href="/diagnostics">Diagnostics</a>
+      <button type="button" id="open-diagnostics" aria-haspopup="dialog">Diagnostics</button>
     </nav>
   </header>
 
@@ -86,11 +86,14 @@
     </aside>
   </main>
 
-  <main id="diagnostics-page" class="card diagnostics-page" hidden>
-    <div class="card-head"><h2>Diagnostics</h2></div>
+  <dialog id="diagnostics-dialog" aria-labelledby="diagnostics-title">
+    <h2 id="diagnostics-title">Diagnostics</h2>
     <div id="diagnostics-results" aria-live="polite">Loading…</div>
-    <button id="diagnostics-refresh" type="button">Refresh</button>
-  </main>
+    <form method="dialog" class="diagnostics-actions">
+      <button id="diagnostics-refresh" type="button">Refresh</button>
+      <button type="submit" autofocus>Close</button>
+    </form>
+  </dialog>
 
   <dialog id="http-details" aria-labelledby="http-details-title">
     <h2 id="http-details-title"></h2>
