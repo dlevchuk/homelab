@@ -26,3 +26,10 @@
   when:
     - "'raspberry_pi5' in group_names"
     - pi5_fan_curve is defined
+
+- name: Remove the retired Grafana Agent from Pi 4
+  ansible.builtin.apt:
+    name: grafana-agent
+    state: absent
+  when: "'raspberry_pi4' in group_names"
+  tags: [grafana_agent_cleanup]
