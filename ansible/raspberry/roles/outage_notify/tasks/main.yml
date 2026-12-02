@@ -64,15 +64,3 @@
     name: raspberry-outage-heartbeat.timer
     enabled: true
     state: started
-
-# Старий варіант: @reboot у crontab, доданий через appleboy/ssh-action
-- name: Check legacy cron entry
-  ansible.builtin.shell: crontab -l -u {{ outage_notify_user }} 2>/dev/null | grep -c 'raspberry_outage.py' || true
-  register: outage_legacy_cron
-  changed_when: false
-  check_mode: false
-
-- name: Remove legacy cron entry
-  ansible.builtin.shell: >
-    crontab -l -u {{ outage_notify_user }} | grep -v 'raspberry_outage.py' | crontab -u {{ outage_notify_user }} -
-  when: outage_legacy_cron.stdout | trim != '0'

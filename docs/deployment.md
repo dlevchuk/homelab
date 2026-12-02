@@ -52,9 +52,8 @@ directory and checks SSH host keys collected over Tailscale during setup.
 ### Docker image updates
 
 Pi 4 and Pi 5 application image digests were checked against the running
-containers. Watchtower is retired. Full Raspberry Pi deployments remove its
-old container if present and retain its volumes. Review image updates through
-Renovate pull requests.
+containers. Watchtower has been retired on Pi 4 and Pi 5. Review image updates
+through Renovate pull requests.
 Mosquitto on Pi 5 is pinned to an ARM64-compatible image.
 
 [Renovate configuration](../.github/renovate.json) is on `main`. It tracks

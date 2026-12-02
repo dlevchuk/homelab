@@ -1,10 +1,4 @@
 ---
-- name: Remove the retired Watchtower container
-  community.docker.docker_container:
-    name: watchtower
-    state: absent
-    keep_volumes: true
-
 # Only role-managed containers are removed. Bind mounts and volumes are retained.
 - name: Remove disabled Docker applications
   community.docker.docker_container:

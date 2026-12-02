@@ -90,11 +90,6 @@
     mode: "0644"
     directory_mode: "0755"
 
-- name: Remove the retired dashboard icon
-  ansible.builtin.file:
-    path: /opt/{{ pi_dashboard_instance }}/service-icons/watchtower.png
-    state: absent
-
 - name: Copy dashboard icons
   ansible.builtin.copy:
     src: service-icons/
@@ -218,19 +213,6 @@
         - "{{ dashboard_gpio_device.stdout }}"
         - /dev/spidev0.0
       register: dashboard_devices
-
-- name: Gather services before retiring the legacy dashboard
-  ansible.builtin.service_facts:
-  when: pi_dashboard_pi5_hardware | bool
-
-- name: Stop and disable legacy dashboard before acquiring hardware in Docker
-  ansible.builtin.systemd:
-    name: pi5-dashboard
-    state: stopped
-    enabled: false
-  when:
-    - pi_dashboard_pi5_hardware | bool
-    - "'pi5-dashboard.service' in ansible_facts.services"
 
 - name: Create persistent dashboard state directory
   ansible.builtin.file:
