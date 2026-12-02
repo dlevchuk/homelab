@@ -33,3 +33,19 @@
     state: absent
   when: "'raspberry_pi4' in group_names"
   tags: [grafana_agent_cleanup]
+
+- name: Remove the retired Grafana Agent autostart link on Pi 4
+  ansible.builtin.file:
+    path: /etc/systemd/system/multi-user.target.wants/grafana-agent.service
+    state: absent
+  register: grafana_agent_autostart
+  when: "'raspberry_pi4' in group_names"
+  tags: [grafana_agent_cleanup]
+
+- name: Reload systemd after removing the Grafana Agent autostart link
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when:
+    - "'raspberry_pi4' in group_names"
+    - grafana_agent_autostart.changed
+  tags: [grafana_agent_cleanup]
