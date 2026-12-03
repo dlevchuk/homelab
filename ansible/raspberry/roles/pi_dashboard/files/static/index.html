@@ -217,6 +217,13 @@
           <button type="button" onclick="setOled('dance')">Pixel dance</button>
           <button type="button" onclick="setOled('clear')">Clear display</button>
         </div>
+        <form class="oled-marquee-form" onsubmit="return sendOledMarquee(event)">
+          <label for="oled-marquee-text">Scrolling text</label>
+          <div class="oled-marquee-row">
+            <input id="oled-marquee-text" type="text" maxlength="200" placeholder="Text to scroll on OLED">
+            <button type="submit">Scroll text</button>
+          </div>
+        </form>
         <div id="oled-control-status" role="status"></div>
       </div>
 

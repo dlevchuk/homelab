@@ -141,7 +141,8 @@ MB-102 3.3 V and shared ground rails. Connect SDA and SCL to physical pins 3
 and 5 on Pi 5. The hardware role enables I²C at boot and loads `i2c-dev`.
 In **Device Controls**, **Show system status** displays CPU temperature, CPU
 load and RAM usage. It refreshes with the host metrics. **Show test image**
-displays a raspberry, **Pixel dance** loops a monochrome animation, and
+displays a raspberry, **Pixel dance** loops a monochrome animation, **Scroll
+text** continuously scrolls custom text from the **Scrolling text** input, and
 **Clear display** blanks the screen. Selecting another mode stops the loop.
 
 Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.

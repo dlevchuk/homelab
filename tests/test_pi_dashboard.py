@@ -42,6 +42,8 @@ class DashboardProfiles(unittest.TestCase):
             self.assertIn('Even (2–40): closer to board edge', page)
             self.assertIn('← Board center', page)
             self.assertIn('Board edge →', page)
+            self.assertIn('id="oled-marquee-text"', page)
+            self.assertIn('Scroll text', page)
 
     def test_standalone_services_and_health_work_without_helper(self):
         with patch.object(DASHBOARD, "HOST_SOCKET", None):
@@ -121,6 +123,36 @@ class DashboardProfiles(unittest.TestCase):
                 DASHBOARD.refresh_host_resources()
             self.assertEqual([call.args for call in request.call_args_list], [("GET", "/resources")] * 2)
             samples.assert_called_once_with(101, 2, 50)
+
+    def test_oled_marquee_validates_text_and_updates_mode(self):
+        from io import BytesIO
+        from email.message import Message
+
+        def post_oled(body):
+            req = Mock(path="/api/oled", command="POST")
+            req.headers = Message()
+            req.headers["Content-Type"] = "application/json"
+            req.headers["Content-Length"] = str(len(body))
+            req.rfile = BytesIO(body)
+            DASHBOARD.DashboardHandler.do_POST(req)
+            return req._json.call_args
+
+        with patch.multiple(DASHBOARD, SENSORS=True, PI5_HARDWARE=True, oled_mode="clear", oled_marquee_text=""):
+            empty = post_oled(b'{"mode":"marquee","text":"   "}')
+            self.assertEqual(empty.kwargs["status"], 400)
+            self.assertIn("Enter text to scroll", empty.args[0]["error"])
+
+            with patch.object(DASHBOARD, "write_oled") as write:
+                ok = post_oled(b'{"mode":"marquee","text":"  Hello   Pi 5  "}')
+                self.assertEqual(ok.args[0], {"ok": True})
+                write.assert_called_once_with("marquee", text="Hello Pi 5")
+                self.assertEqual(DASHBOARD.oled_mode, "marquee")
+                self.assertEqual(DASHBOARD.oled_marquee_text, "Hello Pi 5")
+
+                cleared = post_oled(b'{"mode":"clear"}')
+                self.assertEqual(cleared.args[0], {"ok": True})
+                self.assertEqual(DASHBOARD.oled_mode, "clear")
+                self.assertEqual(DASHBOARD.oled_marquee_text, "")
 
 
 class DockerMetrics(unittest.TestCase):

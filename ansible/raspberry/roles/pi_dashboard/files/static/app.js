@@ -308,6 +308,22 @@ async function setOled(mode) {
   }
 }
 
+async function sendOledMarquee(event) {
+  event.preventDefault();
+  const input = document.getElementById('oled-marquee-text');
+  const text = input.value.trim();
+  const status = document.getElementById('oled-control-status');
+  if (!text) {
+    status.textContent = 'Enter text to scroll';
+    input.focus();
+    return false;
+  }
+  if (await sendControl('/api/oled', { mode: 'marquee', text }, 'oled-control-status')) {
+    status.textContent = `Scrolling: ${text}`;
+  }
+  return false;
+}
+
 async function setFan(enabled) {
   await sendControl('/api/fan', enabled === 'auto' ? {mode:'auto'} : { enabled }, 'fan-control-status');
   await updateStatus();

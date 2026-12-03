@@ -787,7 +787,13 @@ input:checked + .slider:before { transform: translateX(18px); }
 .pin-tag{white-space:normal}
 .brightness-control{display:flex;justify-content:space-between;font-size:12px;margin:12px 0 8px;color:var(--text-dim)}
 #led-brightness{width:100%;accent-color:#79bc9d;margin-bottom:12px}
-#led-control-status{color:var(--sensor-warm);font-size:12px;margin:6px 0}
+#led-control-status,#oled-control-status{color:var(--sensor-warm);font-size:12px;margin:6px 0}
+.oled-marquee-form{display:grid;gap:6px;margin-top:12px}
+.oled-marquee-form label{font-size:12px;color:var(--text-dim)}
+.oled-marquee-row{display:flex;gap:8px;flex-wrap:wrap}
+.oled-marquee-row input{flex:1 1 180px;min-width:0;padding:8px 10px;border:1px solid #3b4350;border-radius:6px;background:#15191f;color:var(--text);font:inherit;font-size:13px}
+.oled-marquee-row input:focus-visible{outline:2px solid #65d9b4;outline-offset:2px}
+.oled-marquee-row button{white-space:nowrap}
 
 button.service-check {
   border: 0;
