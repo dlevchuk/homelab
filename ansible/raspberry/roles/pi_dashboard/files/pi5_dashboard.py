@@ -12,6 +12,7 @@ Controls:
 import fcntl
 import os
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from html import escape
 from pathlib import Path
 import sys
@@ -204,11 +205,65 @@ def oled_status_frame():
                  f"RAM used   {ram_pct:.0f}%"]
     for y, line in enumerate(lines, start=0):
         draw.text((0, 17 + y * 15), line, font=font, fill=1)
+    return oled_framebuffer(image)
+
+
+def oled_framebuffer(image):
     pixels = image.load()
-    return bytearray(
+    return bytes(
         sum(bool(pixels[x, page * 8 + bit]) << bit for bit in range(8))
         for page in range(8) for x in range(128)
     )
+
+
+@lru_cache(maxsize=8)
+def oled_dance_frame(phase):
+    from PIL import Image, ImageDraw
+
+    lean = (0, 2, 4, 2, 0, -2, -4, -2)[phase]
+    lift = (0, 1, 2, 1, 0, 1, 2, 1)[phase]
+    x, y = 64 + lean, 19 - lift
+    image = Image.new("1", (128, 64))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((x - 13, y - 12, x + 13, y + 14), fill=1)
+    for side in (-1, 1):
+        hair = x + side * 15
+        draw.ellipse((hair - 4, y - 9, hair + 4, y + 5 + side * lean), fill=1)
+    draw.rounded_rectangle((x - 9, y - 4, x + 9, y + 12), radius=4, fill=0)
+    draw.polygon([(x - 10, y - 5), (x + 9, y - 6), (x + 6, y + 1),
+                  (x, y - 2), (x - 3, y + 2)], fill=1)
+    for eye in (x - 5, x + 5):
+        draw.rectangle((eye - 1, y + 3, eye + 1, y + 6), fill=1)
+    draw.arc((x - 3, y + 5, x + 3, y + 10), 0, 180, fill=1)
+    draw.rectangle((x - 4, y + 13, x + 4, y + 21), fill=1)
+    draw.polygon([(x - 4, y + 20), (x + 4, y + 20),
+                  (x + 11, y + 29), (x - 11, y + 29)], fill=1)
+    for side in (-1, 1):
+        bend = 12 if side * lean >= 0 else -4
+        draw.line([(x + side * 4, y + 15), (x + side * 11, y + 14 - bend // 2),
+                   (x + side * 16, y + 14 - bend)], fill=1, width=3)
+        foot = x + side * 7 + lean
+        draw.line([(x + side * 4, y + 29), (foot, y + 36),
+                   (foot + side * 3, y + 38)], fill=1, width=3)
+        star_x, star_y = x + side * (24 + phase % 3 * 3), y + 5 + side * lean
+        draw.line((star_x - 3, star_y, star_x + 3, star_y), fill=1)
+        draw.line((star_x, star_y - 3, star_x, star_y + 3), fill=1)
+    return oled_framebuffer(image)
+
+
+def animate_oled():
+    phase = 0
+    while True:
+        with oled_lock:
+            if oled_mode == "dance":
+                try:
+                    write_oled("dance", initialize=False, phase=phase)
+                except OSError:
+                    pass  # Retry the next frame if the display is disconnected.
+                phase = (phase + 1) % 8
+            else:
+                phase = 0
+        time.sleep(0.12)
 
 
 def refresh_oled_status():
@@ -220,10 +275,12 @@ def refresh_oled_status():
                 pass  # Retry on the next metrics refresh.
 
 
-def write_oled(mode, initialize=True):
+def write_oled(mode, initialize=True, phase=0):
     frame = bytearray(128 * 8)
     if mode == "status":
         frame = oled_status_frame()
+    elif mode == "dance":
+        frame = oled_dance_frame(phase)
     elif mode == "test":
         # Draw outlined raspberry berries and two leaves.
         berries = [(53, 27), (64, 24), (75, 27), (49, 38), (59, 36),
@@ -738,7 +795,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
         elif parsed.path == "/api/oled":
             mode = payload.get("mode")
-            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status"):
+            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status", "dance"):
                 self._json({"ok": False, "error": "Invalid OLED mode"}, status=400)
                 return
             try:
@@ -837,6 +894,7 @@ def main():
             except OSError:
                 pass
             threading.Thread(target=pir_monitor_thread, daemon=True).start()
+            threading.Thread(target=animate_oled, daemon=True, name="oled-animation").start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass

@@ -141,8 +141,8 @@ breadboard rail fed from physical pin 1 and the shared ground rail. The Pi 5
 hardware role enables I²C at boot and loads `i2c-dev`. In **Wiring & GPIO**, the MB-102 diagram shows a separate OLED power rail.
 In **Device Controls**, **Show system status** displays CPU temperature, CPU
 load and RAM usage. It refreshes with the host metrics. **Show test image**
-displays a raspberry, and **Clear display** blanks the screen. Either button
-stops live updates until system status is selected again.
+displays a raspberry, **Pixel dance** loops a monochrome animation, and
+**Clear display** blanks the screen. Selecting another mode stops the loop.
 
 Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.
 
@@ -210,7 +210,8 @@ starts over when the Pi 5 dashboard process restarts.
 
 The **SSD1306 OLED** section controls the physical Pi 5 display. **System
 status** shows live CPU temperature, CPU load and RAM usage. **Test image**
-shows a raspberry, and **Clear display** blanks the screen.
+shows a raspberry, **Pixel dance** plays the animation, and **Clear display**
+blanks the screen.
 
 **Beep** plays one short tone. **Motion alert** plays two short tones and
 flashes the pair red for five seconds when the PIR records new motion.

@@ -111,7 +111,7 @@ views:
               data:
                 mode: status
             grid_options:
-              columns: 4
+              columns: 6
               rows: 2
           - type: button
             name: Test image
@@ -123,7 +123,19 @@ views:
               data:
                 mode: test
             grid_options:
-              columns: 4
+              columns: 6
+              rows: 2
+          - type: button
+            name: Pixel dance
+            icon: mdi:human-handsup
+            icon_height: 22px
+            tap_action:
+              action: perform-action
+              perform_action: rest_command.pi5_oled
+              data:
+                mode: dance
+            grid_options:
+              columns: 6
               rows: 2
           - type: button
             name: Clear display
@@ -135,7 +147,7 @@ views:
               data:
                 mode: clear
             grid_options:
-              columns: 4
+              columns: 6
               rows: 2
       - type: grid
         cards:
