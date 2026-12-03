@@ -88,6 +88,10 @@ input_text:
   pi_zero_last_outage_reminder:
     name: Last scheduled outage reminder
     max: 24
+  pi5_oled_marquee_text:
+    name: OLED scrolling text
+    max: 200
+    icon: mdi:text
 
 input_datetime:
   car_insurance_expiry:
@@ -212,12 +216,6 @@ shell_command:
     gdbus call --system --dest org.freedesktop.login1
     --object-path /org/freedesktop/login1
     --method org.freedesktop.login1.Manager.PowerOff false
-
-input_text:
-  pi5_oled_marquee_text:
-    name: OLED scrolling text
-    max: 200
-    icon: mdi:text
 
 script:
   pi5_oled_scroll_text:

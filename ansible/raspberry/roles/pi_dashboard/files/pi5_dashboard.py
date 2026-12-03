@@ -257,7 +257,7 @@ def oled_dance_frame(phase):
 def oled_marquee_strip(text):
     from PIL import Image, ImageDraw, ImageFont
 
-    font = ImageFont.load_default(size=24)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", size=24)
     probe = ImageDraw.Draw(Image.new("1", (1, 1)))
     left, top, right, bottom = probe.textbbox((0, 0), text, font=font)
     text_w = max(1, right - left)
@@ -818,7 +818,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if not 0 <= length <= 1024:
+            # Unicode may occupy up to 12 bytes per character in escaped JSON.
+            max_length = 4096 if parsed.path == "/api/oled" else 1024
+            if not 0 <= length <= max_length:
                 raise ValueError("Invalid body length")
             payload = json.loads(self.rfile.read(length)) if length else {}
             if not isinstance(payload, dict):
@@ -854,12 +856,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     return
             try:
                 with oled_lock:
-                    oled_marquee_offset = 0
                     write_oled(mode, text=text)
                     oled_mode = mode
                     oled_marquee_text = text if mode == "marquee" else ""
-                    if mode == "marquee":
-                        oled_marquee_offset = 4
+                    oled_marquee_offset = 4 if mode == "marquee" else 0
             except OSError:
                 self._json({"ok": False, "error": "OLED unavailable on I²C-1"}, status=503)
             else:

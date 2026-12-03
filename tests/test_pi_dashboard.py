@@ -1,5 +1,6 @@
 """Page and control routes respect the configured hardware profile."""
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 import sys
@@ -149,6 +150,14 @@ class DashboardProfiles(unittest.TestCase):
                 write.assert_called_once_with("marquee", text="Hello Pi 5")
                 self.assertEqual(DASHBOARD.oled_mode, "marquee")
                 self.assertEqual(DASHBOARD.oled_marquee_text, "Hello Pi 5")
+
+                text = "Ї" * 200
+                encoded = json.dumps({"mode": "marquee", "text": text}).encode()
+                self.assertGreater(len(encoded), 1024)
+                self.assertEqual(post_oled(encoded).args[0], {"ok": True})
+                self.assertEqual(DASHBOARD.oled_marquee_text, text)
+                too_long = json.dumps({"mode": "marquee", "text": text + "ї"}).encode()
+                self.assertEqual(post_oled(too_long).kwargs["status"], 400)
 
                 cleared = post_oled(b'{"mode":"clear"}')
                 self.assertEqual(cleared.args[0], {"ok": True})
