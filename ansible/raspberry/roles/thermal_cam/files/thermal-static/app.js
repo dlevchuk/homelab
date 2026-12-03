@@ -518,7 +518,8 @@ async function loadCharts(){
 
     const temp = series('temperature'), hum = series('humidity'), pres = series('pressure');
     drawChart('chart-temp', temp, {color: '#ff7043', unit: '°C', dec: 1, longRange, gap});
-    drawChart('chart-hum', hum, {color: '#29b6f6', unit: '%', dec: 1, longRange, gap});
+    document.getElementById('chart-hum').closest('.bme-chart').hidden = !hum.length;
+    if (hum.length) drawChart('chart-hum', hum, {color: '#29b6f6', unit: '%', dec: 1, longRange, gap});
     drawChart('chart-pres', pres, {color: '#ab47bc', unit: 'hPa', dec: 1, longRange, gap});
     document.getElementById('stats-temp').textContent = chartStats(temp, '°C', 1);
     document.getElementById('stats-hum').textContent = chartStats(hum, '%', 1);
@@ -1026,18 +1027,23 @@ async function pollHealth(){
     const bmeHumidity = document.getElementById('bme-humidity');
     const bmePressure = document.getElementById('bme-pressure');
     const bmeSummary = document.getElementById('bme-summary');
+    const title = document.getElementById('environment-title');
+    if (title && bme.model) title.textContent = bme.model + ' • Environmental Sensor';
     if(bme.available){
       if(bmeStatus){ bmeStatus.className = 'status-badge ok'; bmeStatus.textContent = '● Connected'; }
       if(bmeTemp) bmeTemp.textContent = `${bme.temperature} °C`;
-      if(bmeHumidity) bmeHumidity.textContent = `${bme.humidity} %`;
+      if(bmeHumidity) {
+        bmeHumidity.closest('.stat-box').hidden = bme.humidity == null;
+        bmeHumidity.textContent = bme.humidity == null ? '—' : `${bme.humidity} %`;
+      }
       if(bmePressure) bmePressure.textContent = `${bme.pressure} hPa`;
-      if(bmeSummary) bmeSummary.textContent = `Temperature: ${bme.temperature} °C | Humidity: ${bme.humidity} % | Pressure: ${bme.pressure} hPa`;
+      if(bmeSummary) bmeSummary.textContent = `Temperature: ${bme.temperature} °C | Pressure: ${bme.pressure} hPa`;
     }else{
       if(bmeStatus){ bmeStatus.className = 'status-badge bad'; bmeStatus.textContent = '⚠ Unavailable'; }
       if(bmeTemp) bmeTemp.textContent = '-';
       if(bmeHumidity) bmeHumidity.textContent = '-';
       if(bmePressure) bmePressure.textContent = '-';
-      if(bmeSummary) bmeSummary.textContent = bme.error ? `BME280 error: ${bme.error}` : 'BME280 unavailable';
+      if(bmeSummary) bmeSummary.textContent = bme.error ? `Sensor error: ${bme.error}` : 'Sensor unavailable';
     }
 
     if (h.sys_stats) {
@@ -1109,7 +1115,7 @@ async function pollHealth(){
 /* 40-Pin Interactive Raspberry Pi Pinout Definition */
 const PINOUT_DEFS = [
   // Pair 1: Pin 1 & Pin 2
-  { pin: 1, name: "3v3 Power", sub: "3.3V DC", type: "pwr3", isPwr: true },
+  { pin: 1, name: "3v3 Power", sub: "3.3V DC • BMP280 VCC", type: "pwr3", isPwr: true, device: "🌡️ BMP280 VCC" },
   { pin: 2, name: "5v Power", sub: "5V DC", type: "pwr5", isPwr: true },
   // Pair 2: Pin 3 & Pin 4
   { pin: 3, name: "GPIO 2", sub: "SDA / I2C1", type: "i2c", gpio: 2 },
@@ -1121,7 +1127,7 @@ const PINOUT_DEFS = [
   { pin: 7, name: "GPIO 4", sub: "GPCLK0", type: "gpio", gpio: 4 },
   { pin: 8, name: "GPIO 14", sub: "TXD / UART", type: "uart", gpio: 14 },
   // Pair 5: Pin 9 & Pin 10
-  { pin: 9, name: "Ground", sub: "0V GND • BME280 GND", type: "gnd", isGnd: true, device: "🌡️ BME280 GND" },
+  { pin: 9, name: "Ground", sub: "0V GND • BMP280 GND", type: "gnd", isGnd: true, device: "🌡️ BMP280 GND" },
   { pin: 10, name: "GPIO 15", sub: "RXD / UART", type: "uart", gpio: 15 },
   // Pair 6: Pin 11 & Pin 12
   { pin: 11, name: "GPIO 17", sub: "General IO", type: "gpio", gpio: 17 },
@@ -1133,17 +1139,17 @@ const PINOUT_DEFS = [
   { pin: 15, name: "GPIO 22", sub: "General IO", type: "gpio", gpio: 22 },
   { pin: 16, name: "GPIO 23", sub: "General IO", type: "gpio", gpio: 23 },
   // Pair 9: Pin 17 & Pin 18
-  { pin: 17, name: "3v3 Power", sub: "3.3V DC • BME280 VCC", type: "pwr3", isPwr: true, device: "🌡️ BME280 VCC" },
+  { pin: 17, name: "3v3 Power", sub: "3.3V DC", type: "pwr3", isPwr: true },
   { pin: 18, name: "GPIO 24", sub: "General IO", type: "gpio", gpio: 24 },
   // Pair 10: Pin 19 & Pin 20
-  { pin: 19, name: "GPIO 10", sub: "MOSI / SPI0 • BME280 SDA", type: "spi", gpio: 10, device: "🌡️ BME280 SDA" },
+  { pin: 19, name: "GPIO 10", sub: "MOSI / SPI0 • BMP280 SDA", type: "spi", gpio: 10, device: "🌡️ BMP280 SDA" },
   { pin: 20, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true },
   // Pair 11: Pin 21 & Pin 22
-  { pin: 21, name: "GPIO 9", sub: "MISO / SPI0 • BME280 SDO", type: "spi", gpio: 9, device: "🌡️ BME280 SDO" },
+  { pin: 21, name: "GPIO 9", sub: "MISO / SPI0 • BMP280 SDO", type: "spi", gpio: 9, device: "🌡️ BMP280 SDO" },
   { pin: 22, name: "GPIO 25", sub: "General IO", type: "gpio", gpio: 25 },
   // Pair 12: Pin 23 & Pin 24
-  { pin: 23, name: "GPIO 11", sub: "SCLK / SPI0 • BME280 SCL", type: "spi", gpio: 11, device: "🌡️ BME280 SCL" },
-  { pin: 24, name: "GPIO 8", sub: "CE0 / SPI0 • BME280 CSB", type: "spi", gpio: 8, device: "🌡️ BME280 CSB" },
+  { pin: 23, name: "GPIO 11", sub: "SCLK / SPI0 • BMP280 SCL", type: "spi", gpio: 11, device: "🌡️ BMP280 SCL" },
+  { pin: 24, name: "GPIO 8", sub: "CE0 / SPI0 • BMP280 CSB", type: "spi", gpio: 8, device: "🌡️ BMP280 CSB" },
   // Pair 13: Pin 25 & Pin 26
   { pin: 25, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true },
   { pin: 26, name: "GPIO 7", sub: "CE1 / SPI0", type: "spi", gpio: 7 },
@@ -1199,7 +1205,7 @@ function showPinInfo(pinNum){
 
 if (document.body.classList.contains('bme-moved')) {
   PINOUT_DEFS.forEach(pin => {
-    if (pin.device && pin.device.includes('BME280')) {
+    if (pin.device && pin.device.includes('BMP280')) {
       delete pin.device;
       pin.sub = pin.sub.split(' • ')[0];
     }

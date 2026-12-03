@@ -239,3 +239,5 @@ body.bme-only .overview-pinout { display: none; }
 .overview-host-history > div { display: grid; grid-template-columns: 32px 1fr; gap: 6px; align-items: center; font-size: 11px; }
 .overview-history-bars { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); align-items: end; gap: 1px; height: 22px; }
 .overview-history-bars span { background: #79dca6; }
+
+#bme-card [hidden]{display:none}
