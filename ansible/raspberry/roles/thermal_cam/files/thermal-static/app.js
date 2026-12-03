@@ -1176,20 +1176,51 @@ const PINOUT_DEFS = [
   { pin: 40, name: "GPIO 21", sub: "PCM DOUT / SCLK", type: "pcm", gpio: 21 }
 ];
 
-function renderPinoutUI(){
-  const board = document.getElementById('pinout-board');
-  if(!board) return;
-  board.innerHTML = renderPinoutRows(PINOUT_DEFS, pin => `
-    <div class="pin-circle p-${pin.type} ${pin.pin === 1 ? 'rect' : ''}" id="pin-c-${pin.pin}"
-         onmouseover="showPinInfo(${pin.pin})" onclick="showPinInfo(${pin.pin})">
-      <div class="pin-dot"></div>
-    </div>`);
+let selectedPin = null;
+
+function renderPinButton(pin){
+  const classes = [
+    'pin-circle',
+    `p-${pin.type}`,
+    pin.pin === 1 ? 'rect' : '',
+    pin.device ? 'pin-used' : '',
+    selectedPin === pin.pin ? 'pin-selected' : '',
+  ].filter(Boolean).join(' ');
+  return `<button type="button" data-pin="${pin.pin}" class="${classes}" id="pin-c-${pin.pin}"
+    aria-label="Pin ${pin.pin} ${pin.name}" onmouseover="showPinInfo(${pin.pin}, false)"
+    onfocus="showPinInfo(${pin.pin})" onclick="showPinInfo(${pin.pin})">${pin.pin}</button>`;
 }
 
-function showPinInfo(pinNum){
+function renderPinoutUI(){
+  const board = document.getElementById('pinout-board');
+  const showAllEl = document.getElementById('show-all-pins');
+  if(!board) return;
+  const hasUsedPins = PINOUT_DEFS.some(pin => pin.device);
+  if(!hasUsedPins && showAllEl && !showAllEl.dataset.initialized){
+    showAllEl.checked = true;
+    showAllEl.disabled = true;
+  }
+  if(showAllEl) showAllEl.dataset.initialized = '1';
+  const showAllPins = showAllEl ? showAllEl.checked : true;
+  board.innerHTML = renderPinoutRows(
+    PINOUT_DEFS,
+    renderPinButton,
+    (left, right) => showAllPins || !hasUsedPins || left.device || right.device
+  );
+  updatePinoutState(window.lastGpioState || {});
+  if(selectedPin !== null) showPinInfo(selectedPin, false);
+}
+
+function showPinInfo(pinNum, highlight = true){
   const def = PINOUT_DEFS.find(p => p.pin === pinNum);
   const infoEl = document.getElementById('pin-info-text');
   if(!def || !infoEl) return;
+  if(highlight){
+    selectedPin = pinNum;
+    document.querySelectorAll('#pinout-board .pin-circle').forEach(el => {
+      el.classList.toggle('pin-selected', Number(el.dataset.pin) === pinNum);
+    });
+  }
   let txt = `<b>Pin ${def.pin}</b>: ${def.name} (${def.sub})`;
   if(def.device) txt += ` • <span style="color:#ffeb3b">Connected: ${def.device}</span>`;
   if(def.gpio !== undefined && window.lastGpioState && window.lastGpioState[def.gpio]){
