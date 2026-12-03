@@ -196,6 +196,10 @@ journalctl -u pi-dashboard-host -b
 curl --unix-socket /run/pi-dashboard-host/api.sock http://localhost/status
 ```
 
+The Pi 5 dashboard uses its Tailscale hostname for local service links and
+HTTP checks, even when Ansible connects over the LAN. Cards for hubs hosted on
+Pi 4 report reachability from Pi 5 over Tailscale.
+
 ## Pi 5 in Home Assistant
 
 Open **Pi 5** in the Home Assistant sidebar. The responsive layout groups

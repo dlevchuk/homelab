@@ -1,6 +1,6 @@
 ---
 
-{% set app_host = ansible_host %}
+{% set app_host = pi_dashboard_service_host | default(ansible_host) %}
 
 - Infrastructure:
 {% if enable_portainer | default(true) %}
