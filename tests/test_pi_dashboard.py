@@ -44,6 +44,7 @@ class DashboardProfiles(unittest.TestCase):
             self.assertIn('Board edge →', page)
             self.assertIn('id="oled-marquee-text"', page)
             self.assertIn('Scroll text', page)
+            self.assertNotIn('Show test image', page)
 
     def test_standalone_services_and_health_work_without_helper(self):
         with patch.object(DASHBOARD, "HOST_SOCKET", None):
