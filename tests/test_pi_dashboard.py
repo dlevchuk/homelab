@@ -37,6 +37,11 @@ class DashboardProfiles(unittest.TestCase):
             DASHBOARD.DashboardHandler.do_GET(sensors)
             page = sensors.wfile.write.call_args.args[0].decode()
             self.assertIn('<a href="/sensors" aria-current="page">Sensors & Pins</a>', page)
+            self.assertIn('Pi 5 · Component side view', page)
+            self.assertIn('Odd (1–39): closer to board center', page)
+            self.assertIn('Even (2–40): closer to board edge', page)
+            self.assertIn('← Board center', page)
+            self.assertIn('Board edge →', page)
 
     def test_standalone_services_and_health_work_without_helper(self):
         with patch.object(DASHBOARD, "HOST_SOCKET", None):

@@ -245,8 +245,70 @@
               </div>
             </div>
 
-            <div class="pinout-board" id="pinout-board">
-              <!-- Rendered by JavaScript -->
+            <div class="pinout-orientation">
+              <svg class="pi5-diagram" viewBox="0 0 88 124" aria-hidden="true">
+                <!-- PCB (component side, rotated 90 deg CW so Pin 1/2 are at top and GPIO header on right edge) -->
+                <rect x="8" y="8" width="70" height="106" rx="5" fill="#1d4434" stroke="#65d9b4" stroke-width="1.4"/>
+                <!-- Mounting holes -->
+                <circle cx="14" cy="14" r="2.2" fill="#0f211a" stroke="#d7bb6b" stroke-width="1"/>
+                <circle cx="72" cy="14" r="2.2" fill="#0f211a" stroke="#d7bb6b" stroke-width="1"/>
+                <circle cx="14" cy="96" r="2.2" fill="#0f211a" stroke="#d7bb6b" stroke-width="1"/>
+                <circle cx="72" cy="96" r="2.2" fill="#0f211a" stroke="#d7bb6b" stroke-width="1"/>
+                <!-- Power button (top-left) & PCIe FFC (top) -->
+                <rect x="19" y="5" width="12" height="5" rx="1" fill="#9fb6ad" stroke="#4f6b60" stroke-width="0.7"/>
+                <rect x="4" y="13" width="5" height="6" rx="1" fill="#d7bb6b"/>
+                <!-- Left edge ports: USB-C PWR (top), 2x micro-HDMI, MIPI -->
+                <rect x="4" y="23" width="7" height="11" rx="1" fill="#cfd8dc" stroke="#607d8b" stroke-width="0.8"/>
+                <rect x="4" y="40" width="6" height="8" rx="1" fill="#cfd8dc" stroke="#607d8b" stroke-width="0.8"/>
+                <rect x="4" y="53" width="6" height="8" rx="1" fill="#cfd8dc" stroke="#607d8b" stroke-width="0.8"/>
+                <rect x="11" y="68" width="5" height="18" rx="1" fill="#b0bec5" stroke="#546e7a" stroke-width="0.7"/>
+                <!-- Bottom edge ports: Ethernet RJ45 (left), USB 3.0 (middle), USB 2.0 (right) -->
+                <rect x="15" y="102" width="18" height="16" rx="1.5" fill="#b0bec5" stroke="#607d8b" stroke-width="0.9"/>
+                <rect x="37" y="104" width="14" height="14" rx="1" fill="#64b5f6" stroke="#455a64" stroke-width="0.9"/>
+                <rect x="55" y="104" width="14" height="14" rx="1" fill="#cfd8dc" stroke="#607d8b" stroke-width="0.9"/>
+                <!-- RF shield, BCM2712 SoC & RP1 southbridge -->
+                <rect x="27" y="16" width="17" height="18" rx="1.5" fill="#90a4ae" stroke="#cfd8dc" stroke-width="0.8"/>
+                <rect x="26" y="42" width="22" height="22" rx="1.5" fill="#1b2220" stroke="#78909c" stroke-width="0.9"/>
+                <text x="37" y="55" text-anchor="middle" font-size="5" fill="#b0bec5" font-family="sans-serif">SoC</text>
+                <rect x="30" y="72" width="16" height="16" rx="1.5" fill="#263238" stroke="#607d8b" stroke-width="0.8"/>
+                <!-- 40-pin GPIO header along right edge -->
+                <rect x="61" y="18" width="14" height="74" rx="2" fill="#101815" stroke="#548d75" stroke-width="1"/>
+                <!-- Pin 1 (square, inner/odd row) & Pin 2 (circle, outer/even row) -->
+                <rect x="63" y="20.5" width="4" height="4" rx="0.6" fill="#d7bb6b"/>
+                <circle cx="71" cy="22.5" r="1.9" fill="#e0e0e0"/>
+                <!-- Representative odd (inner) & even (outer) pin pairs -->
+                <circle cx="65" cy="30" r="1.7" fill="#65d9b4"/><circle cx="71" cy="30" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="37" r="1.7" fill="#65d9b4"/><circle cx="71" cy="37" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="44" r="1.7" fill="#65d9b4"/><circle cx="71" cy="44" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="51" r="1.7" fill="#65d9b4"/><circle cx="71" cy="51" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="58" r="1.7" fill="#65d9b4"/><circle cx="71" cy="58" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="65" r="1.7" fill="#65d9b4"/><circle cx="71" cy="65" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="72" r="1.7" fill="#65d9b4"/><circle cx="71" cy="72" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="79" r="1.7" fill="#65d9b4"/><circle cx="71" cy="79" r="1.7" fill="#e0e0e0"/>
+                <circle cx="65" cy="86" r="1.7" fill="#65d9b4"/><circle cx="71" cy="86" r="1.7" fill="#e0e0e0"/>
+                <!-- Pin 1 / 2 labels -->
+                <text x="58" y="24" text-anchor="end" font-size="5" font-weight="700" fill="#d7bb6b" font-family="sans-serif">1</text>
+                <text x="81" y="24" text-anchor="start" font-size="5" font-weight="700" fill="#e0e0e0" font-family="sans-serif">2</text>
+              </svg>
+              <div class="pinout-orientation-text">
+                <div class="pinout-orientation-title">Pi 5 · Component side view</div>
+                <div class="pinout-orientation-legend">
+                  <span class="orient-badge odd">Odd (1–39): closer to board center</span>
+                  <span class="orient-badge even">Even (2–40): closer to board edge</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pinout-grid-wrap">
+              <div class="pinout-side-guide" aria-hidden="true">
+                <span class="guide-center">← Board center</span>
+                <span class="guide-col odd">Odd</span>
+                <span class="guide-col even">Even</span>
+                <span class="guide-edge">Board edge →</span>
+              </div>
+              <div class="pinout-board" id="pinout-board">
+                <!-- Rendered by JavaScript -->
+              </div>
             </div>
 
             <div id="pin-info-bar">

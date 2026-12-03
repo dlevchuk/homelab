@@ -744,6 +744,23 @@ input:checked + .slider:before { transform: translateX(18px); }
 .wiring-heading label{font-size:12px;white-space:nowrap;cursor:pointer}
 .circuit-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .pinout-container{margin-top:0;min-width:0;background:#182e26;border:1px solid var(--sensor-green-border);box-shadow:none}
+.pinout-orientation{display:flex;align-items:center;gap:12px;background:rgba(12,24,19,0.55);border:1px solid rgba(101,217,180,0.22);border-radius:6px;padding:8px 10px;margin-bottom:10px}
+.pi5-diagram{width:58px;height:auto;flex-shrink:0}
+.pinout-orientation-text{display:flex;flex-direction:column;gap:5px;min-width:0}
+.pinout-orientation-title{font-size:11.5px;font-weight:700;color:#fff}
+.pinout-orientation-legend{display:flex;flex-wrap:wrap;gap:5px}
+.orient-badge{font-size:10px;line-height:1.25;padding:2px 6px;border-radius:4px;font-weight:500}
+.orient-badge.odd{background:rgba(101,217,180,0.16);border:1px solid rgba(101,217,180,0.42);color:#b7e9c7}
+.orient-badge.even{background:rgba(215,187,107,0.14);border:1px solid rgba(215,187,107,0.42);color:#f3e5be}
+.pinout-grid-wrap{position:relative;padding:6px 0}
+.pinout-grid-wrap::before{content:"";position:absolute;top:0;bottom:0;left:0;width:calc(50% + 28px);background:linear-gradient(90deg,rgba(12,26,20,0.25),rgba(24,52,40,0.42));border-right:2px dashed rgba(215,187,107,0.48);border-radius:6px 0 0 6px;pointer-events:none}
+.pinout-side-guide,.pinout-board{position:relative;z-index:1}
+.pinout-side-guide{display:grid;grid-template-columns:minmax(0,1fr) 24px 24px minmax(0,1fr);gap:4px;align-items:center;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,0.16);font-size:9.5px;font-weight:700;letter-spacing:0.02em}
+.pinout-side-guide .guide-center{text-align:right;padding-right:4px;color:rgba(183,233,199,0.9)}
+.pinout-side-guide .guide-col{text-align:center;color:#fff}
+.pinout-side-guide .guide-col.odd{color:#65d9b4}
+.pinout-side-guide .guide-col.even{color:#d7bb6b}
+.pinout-side-guide .guide-edge{text-align:left;padding-left:6px;color:rgba(243,229,190,0.9)}
 .breadboard-wrap{min-width:0;width:100%}.bb-modules{grid-template-columns:1fr}
 .pin-row{grid-template-columns:minmax(0,1fr) 24px 24px minmax(0,1fr);margin:8px 0}
 .pin-label{flex-wrap:wrap;white-space:normal;font-size:10px;padding:2px}.pin-sub{display:none}
