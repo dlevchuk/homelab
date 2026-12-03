@@ -140,9 +140,10 @@ The 128 × 64 SSD1306 OLED responds at `0x3C`. Connect VCC and GND to the
 MB-102 3.3 V and shared ground rails. Connect SDA and SCL to physical pins 3
 and 5 on Pi 5. The hardware role enables I²C at boot and loads `i2c-dev`.
 In **Device Controls**, **Show system status** displays CPU temperature, CPU
-load and RAM usage. It refreshes with the host metrics. **Show test image**
-displays a raspberry, **Pixel dance** loops a monochrome animation, and
-**Clear display** blanks the screen. Selecting another mode stops the loop.
+load and RAM usage. It refreshes with the host metrics. **Pixel dance** loops a
+monochrome animation, **Scroll text** continuously scrolls custom text from the
+**Scrolling text** input, and **Clear display** blanks the screen. Selecting
+another mode stops the loop.
 
 Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.
 
@@ -209,9 +210,9 @@ The WS2813-2 tile includes a brightness slider. The motion event counter
 starts over when the Pi 5 dashboard process restarts.
 
 The **SSD1306 OLED** section controls the physical Pi 5 display. **System
-status** shows live CPU temperature, CPU load and RAM usage. **Test image**
-shows a raspberry, **Pixel dance** plays the animation, and **Clear display**
-blanks the screen.
+status** shows live CPU temperature, CPU load and RAM usage. **Pixel dance**
+plays the animation, **OLED scrolling text** + **Scroll text** scrolls custom
+text across the display, and **Clear display** blanks the screen.
 
 **Beep** plays one short tone. **Motion alert** plays two short tones and
 flashes the pair red for five seconds when the PIR records new motion.

@@ -213,10 +213,16 @@
         <p class="power-note">128 × 64 · I²C-1 · 0x3C</p>
         <div class="btn-row">
           <button type="button" onclick="setOled('status')">Show system status</button>
-          <button type="button" onclick="setOled('test')">Show test image</button>
           <button type="button" onclick="setOled('dance')">Pixel dance</button>
           <button type="button" onclick="setOled('clear')">Clear display</button>
         </div>
+        <form class="oled-marquee-form" onsubmit="return sendOledMarquee(event)">
+          <label for="oled-marquee-text">Scrolling text</label>
+          <div class="oled-marquee-row">
+            <input id="oled-marquee-text" type="text" maxlength="200" placeholder="Text to scroll on OLED">
+            <button type="submit">Scroll text</button>
+          </div>
+        </form>
         <div id="oled-control-status" role="status"></div>
       </div>
 

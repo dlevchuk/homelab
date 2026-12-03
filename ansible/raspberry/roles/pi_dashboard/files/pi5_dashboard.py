@@ -182,6 +182,8 @@ gpiod = None
 
 oled_lock = threading.Lock()
 oled_mode = "clear"
+oled_marquee_text = ""
+oled_marquee_offset = 0
 
 
 def oled_status_frame():
@@ -251,7 +253,41 @@ def oled_dance_frame(phase):
     return oled_framebuffer(image)
 
 
+@lru_cache(maxsize=4)
+def oled_marquee_strip(text):
+    from PIL import Image, ImageDraw, ImageFont
+
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", size=24)
+    probe = ImageDraw.Draw(Image.new("1", (1, 1)))
+    left, top, right, bottom = probe.textbbox((0, 0), text, font=font)
+    text_w = max(1, right - left)
+    text_h = max(1, bottom - top)
+    strip_w = text_w + 40
+    strip = Image.new("1", (strip_w, 64))
+    draw = ImageDraw.Draw(strip)
+    y = (64 - text_h) // 2 - top
+    draw.text((-left, y), text, font=font, fill=1)
+    return strip
+
+
+def oled_marquee_frame(text, offset):
+    from PIL import Image
+
+    strip = oled_marquee_strip(text)
+    strip_w = strip.width
+    frame = Image.new("1", (128, 64))
+    pos = offset % strip_w
+    x = 0
+    while x < 128:
+        chunk = min(strip_w - pos, 128 - x)
+        frame.paste(strip.crop((pos, 0, pos + chunk, 64)), (x, 0))
+        x += chunk
+        pos = 0
+    return oled_framebuffer(frame)
+
+
 def animate_oled():
+    global oled_marquee_offset
     phase = 0
     while True:
         with oled_lock:
@@ -261,8 +297,17 @@ def animate_oled():
                 except OSError:
                     pass  # Retry the next frame if the display is disconnected.
                 phase = (phase + 1) % 8
+                oled_marquee_offset = 0
+            elif oled_mode == "marquee" and oled_marquee_text:
+                try:
+                    write_oled("marquee", initialize=False, phase=oled_marquee_offset, text=oled_marquee_text)
+                except OSError:
+                    pass  # Retry the next frame if the display is disconnected.
+                oled_marquee_offset += 4
+                phase = 0
             else:
                 phase = 0
+                oled_marquee_offset = 0
         time.sleep(0.12)
 
 
@@ -275,12 +320,14 @@ def refresh_oled_status():
                 pass  # Retry on the next metrics refresh.
 
 
-def write_oled(mode, initialize=True, phase=0):
+def write_oled(mode, initialize=True, phase=0, text=""):
     frame = bytearray(128 * 8)
     if mode == "status":
         frame = oled_status_frame()
     elif mode == "dance":
         frame = oled_dance_frame(phase)
+    elif mode == "marquee":
+        frame = oled_marquee_frame(text, phase)
     elif mode == "test":
         # Draw outlined raspberry berries and two leaves.
         berries = [(53, 27), (64, 24), (75, 27), (49, 38), (59, 36),
@@ -757,7 +804,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
-        global auto_alarm_enabled, oled_mode
+        global auto_alarm_enabled, oled_mode, oled_marquee_text, oled_marquee_offset
         parsed = urlparse(self.path)
         if not PI5_HARDWARE:
             self._json({"ok": False, "error": "Hardware controls disabled"}, status=404)
@@ -771,7 +818,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if not 0 <= length <= 1024:
+            # Unicode may occupy up to 12 bytes per character in escaped JSON.
+            max_length = 4096 if parsed.path == "/api/oled" else 1024
+            if not 0 <= length <= max_length:
                 raise ValueError("Invalid body length")
             payload = json.loads(self.rfile.read(length)) if length else {}
             if not isinstance(payload, dict):
@@ -795,13 +844,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
         elif parsed.path == "/api/oled":
             mode = payload.get("mode")
-            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status", "dance"):
+            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status", "dance", "marquee"):
                 self._json({"ok": False, "error": "Invalid OLED mode"}, status=400)
                 return
+            text = ""
+            if mode == "marquee":
+                raw_text = payload.get("text")
+                text = " ".join(raw_text.split()) if isinstance(raw_text, str) else ""
+                if not text or len(text) > 200:
+                    self._json({"ok": False, "error": "Enter text to scroll (1-200 chars)"}, status=400)
+                    return
             try:
                 with oled_lock:
-                    write_oled(mode)
+                    write_oled(mode, text=text)
                     oled_mode = mode
+                    oled_marquee_text = text if mode == "marquee" else ""
+                    oled_marquee_offset = 4 if mode == "marquee" else 0
             except OSError:
                 self._json({"ok": False, "error": "OLED unavailable on I²C-1"}, status=503)
             else:
