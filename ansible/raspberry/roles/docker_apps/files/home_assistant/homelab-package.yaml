@@ -213,12 +213,29 @@ shell_command:
     --object-path /org/freedesktop/login1
     --method org.freedesktop.login1.Manager.PowerOff false
 
+input_text:
+  pi5_oled_marquee_text:
+    name: OLED scrolling text
+    max: 200
+    icon: mdi:text
+
+script:
+  pi5_oled_scroll_text:
+    alias: Scroll OLED text
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_text.pi5_oled_marquee_text') | trim | length > 0 }}"
+      - action: rest_command.pi5_oled
+        data:
+          mode: marquee
+          text: "{{ states('input_text.pi5_oled_marquee_text') }}"
+
 rest_command:
   pi5_oled:
     url: http://127.0.0.1:8080/api/oled
     method: POST
     content_type: application/json
-    payload: "{{ {'mode': mode} | to_json }}"
+    payload: "{{ {'mode': mode, 'text': text} | to_json if text is defined else {'mode': mode} | to_json }}"
   pi5_motion_alert:
     url: http://127.0.0.1:8080/api/motion-alert
     method: POST

@@ -114,18 +114,6 @@ views:
               columns: 6
               rows: 2
           - type: button
-            name: Test image
-            icon: mdi:image-outline
-            icon_height: 22px
-            tap_action:
-              action: perform-action
-              perform_action: rest_command.pi5_oled
-              data:
-                mode: test
-            grid_options:
-              columns: 6
-              rows: 2
-          - type: button
             name: Pixel dance
             icon: mdi:human-handsup
             icon_height: 22px
@@ -134,6 +122,16 @@ views:
               perform_action: rest_command.pi5_oled
               data:
                 mode: dance
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            name: Scroll text
+            icon: mdi:text-shadow
+            icon_height: 22px
+            tap_action:
+              action: perform-action
+              perform_action: script.pi5_oled_scroll_text
             grid_options:
               columns: 6
               rows: 2
@@ -149,6 +147,12 @@ views:
             grid_options:
               columns: 6
               rows: 2
+          - type: entities
+            entities:
+              - entity: input_text.pi5_oled_marquee_text
+            grid_options:
+              columns: 12
+              rows: 1
       - type: grid
         cards:
           - type: heading
