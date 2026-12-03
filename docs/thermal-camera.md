@@ -31,6 +31,14 @@ Power off both boards and the breadboard supply before moving the sensor. Connec
 
 After reconnecting the sensor, set `thermal_bme_enabled: true` in `group_vars/raspberry_zero.yml` and deploy the role. The role sets `dtparam=spi=on` and reboots Pi Zero when the boot setting changes. With the sensor disabled, it sets `dtparam=spi=off`. Failed sensor initialization closes the SPI descriptor before the next retry. The installed BMP280 responds with chip ID `0x58` and supplies temperature and pressure. The driver also accepts BME280 (`0x60`). Existing humidity history remains available for ranges that contain it. Open the Pi Zero dashboard at `http://<zero-host>:8080/` to see the readings and charts, or check `/health` for `bme280.available`. The database at `/home/pi/thermal_recordings/thermal.db` stores BME280 and outage history. The systemd timer syncs both with Supabase when credentials are configured.
 
+## Pi Zero in Home Assistant
+
+The **Pi Zero** sidebar dashboard shows BMP280 temperature and pressure,
+a 24-hour chart, CPU temperature and uptime. Home Assistant on Pi 5 polls
+Pi Zero over Tailscale every minute and builds its own history. The Pi Zero
+dashboard continues to show its existing SQLite history. Deploy the Home
+Assistant package on Pi 5 with the `ha_homelab` Ansible tag.
+
 ## Goodreads and IMDb
 
 In **Infographics → Books & Films**, use **Import File** in the relevant card. Goodreads accepts `library.csv`, and IMDb accepts `ratings.csv`. A ZIP containing one matching CSV also works. Files are limited to 8 MiB. Each successful import replaces only that provider’s summary in SQLite. A failed import leaves the previous summary intact.

@@ -47,6 +47,34 @@ rest:
         availability: "{{ value_json.hardware.pir is none }}"
         value_template: "{{ value_json.pir_state }}"
 
+  - resource: http://zero.tail72e9f.ts.net:8080/health
+    scan_interval: 60
+    timeout: 8
+    sensor:
+      - name: Pi Zero Ambient Temperature
+        unique_id: homelab_pi_zero_ambient_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        availability: "{{ value_json.bme280.available | default(false) and is_number(value_json.bme280.temperature) }}"
+        value_template: "{{ value_json.bme280.temperature | float(none) }}"
+      - name: Pi Zero Atmospheric Pressure
+        unique_id: homelab_pi_zero_atmospheric_pressure
+        device_class: atmospheric_pressure
+        state_class: measurement
+        unit_of_measurement: hPa
+        availability: "{{ value_json.bme280.available | default(false) and is_number(value_json.bme280.pressure) }}"
+        value_template: "{{ value_json.bme280.pressure | float(none) }}"
+      - name: Pi Zero CPU Temperature
+        unique_id: homelab_pi_zero_cpu_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        value_template: "{{ value_json.sys_stats.cpu_temp | float(none) }}"
+      - name: Pi Zero Uptime
+        unique_id: homelab_pi_zero_uptime
+        value_template: "{{ value_json.uptime }}"
+
 command_line:
   - sensor:
       name: Outage Mirror Schedule
@@ -242,6 +270,12 @@ rest_command:
 
 lovelace:
   dashboards:
+    pi-zero:
+      mode: yaml
+      title: Pi Zero
+      icon: mdi:raspberry-pi
+      show_in_sidebar: true
+      filename: homelab-pi-zero-dashboard.yaml
     electricity-pi5:
       mode: yaml
       title: Pi 5
