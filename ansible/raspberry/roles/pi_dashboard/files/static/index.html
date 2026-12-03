@@ -208,6 +208,16 @@
         <div id="fan-control-status" role="status"></div>
       </div>
 
+      <div class="card">
+        <div class="card-head"><h2>SSD1306 OLED</h2></div>
+        <p class="power-note">128 × 64 · I²C-1 · 0x3C</p>
+        <div class="btn-row">
+          <button type="button" onclick="setOled('test')">Show test image</button>
+          <button type="button" onclick="setOled('clear')">Clear display</button>
+        </div>
+        <div id="oled-control-status" role="status"></div>
+      </div>
+
     </section>
 
     <!-- Right column: Wiring and 40-pin pinout -->
@@ -278,6 +288,13 @@
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <span class="bb-rail-desc">Powers: SC1148, MH-FMD, WS2813, HC-SR505</span>
+                  </div>
+                  <div class="bb-rail rail-3v3">
+                    <span class="bb-rail-label">+3.3 V</span>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <span class="bb-rail-desc">Separate OLED power rail · Pi 5 physical pin 1</span>
                   </div>
                   <div class="bb-rail rail-gnd">
                     <span class="bb-rail-label">GND</span>

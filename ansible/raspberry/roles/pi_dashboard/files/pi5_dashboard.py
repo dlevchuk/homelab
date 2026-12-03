@@ -9,6 +9,7 @@ Controls:
 - ⚡ YwRobot 545043 Breadboard Power Map
 """
 
+import fcntl
 import os
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
@@ -174,6 +175,36 @@ gpio_error = None
 spi = None
 gpio_req = None
 gpiod = None
+
+
+oled_lock = threading.Lock()
+
+
+def write_oled(show_image):
+    """Write a fixed test image or a blank frame to the Pi 5 OLED."""
+    frame = bytearray(128 * 8)
+    if show_image:
+        # Draw outlined raspberry berries and two leaves.
+        berries = [(53, 27), (64, 24), (75, 27), (49, 38), (59, 36),
+                   (69, 36), (79, 38), (54, 48), (64, 46), (74, 48), (64, 56)]
+        for y in range(64):
+            for x in range(128):
+                berry = any(15 <= (x - cx)**2 + (y - cy)**2 <= 32 for cx, cy in berries)
+                leaf_x = abs(x - 64) - 8
+                leaf = 0.5 <= ((leaf_x + 12 - y) / 12)**2 + ((leaf_x - 12 + y) / 5)**2 <= 1
+                if berry or leaf:
+                    frame[128 * (y // 8) + x] |= 1 << (y % 8)
+
+    with oled_lock, open("/dev/i2c-1", "wb", buffering=0) as bus:
+        fcntl.ioctl(bus.fileno(), 0x0703, 0x3C)  # I2C_SLAVE
+        # Initialize SSD1306 with horizontal addressing and the full frame bounds.
+        bus.write(bytes.fromhex(
+            "00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 A1 C8 DA 12 81 60 "
+            "D9 F1 DB 40 A4 A6 2E 21 00 7F 22 00 07"
+        ))
+        for start in range(0, len(frame), 16):
+            bus.write(b"\x40" + frame[start:start + 16])
+        bus.write(b"\x00\xaf")
 
 
 def init_hardware():
@@ -660,6 +691,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 host_request("POST", "/fan", {"mode": mode})
             except (OSError, ValueError, http.client.HTTPException):
                 self._json({"ok": False, "error": "Fan control unavailable"}, status=503)
+            else:
+                self._json({"ok": True})
+        elif parsed.path == "/api/oled":
+            mode = payload.get("mode")
+            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear"):
+                self._json({"ok": False, "error": "Invalid OLED mode"}, status=400)
+                return
+            try:
+                write_oled(mode == "test")
+            except OSError:
+                self._json({"ok": False, "error": "OLED unavailable on I²C-1"}, status=503)
             else:
                 self._json({"ok": True})
         elif parsed.path == "/api/motion-alert":

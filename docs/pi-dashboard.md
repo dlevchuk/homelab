@@ -111,7 +111,7 @@ Recipients of a published image need only `compose.release.yaml` and `dashboard.
 
 ## Runtime and data
 
-The dashboard runs in Docker as the host user's UID/GID, with a read-only filesystem, no added capabilities, and no Docker socket mount. The host helper supplies telemetry over a local Unix socket. GPIO and SPI devices are mapped only for the Pi 5 hardware profile. The dashboard image is built with BuildKit on the Pi. An uncached build requires access to its package and image registries.
+The dashboard runs in Docker as the host user's UID/GID, with a read-only filesystem, no added capabilities, and no Docker socket mount. The host helper supplies telemetry over a local Unix socket. GPIO, SPI and the OLED I²C bus are mapped only for the Pi 5 hardware profile. The dashboard image is built with BuildKit on the Pi. An uncached build requires access to its package and image registries.
 
 | Runtime | Path or name |
 | --- | --- |
@@ -138,8 +138,9 @@ The red SC1148 wire goes to the breadboard +5 V rail. The black wire goes to the
 
 The 128 × 64 SSD1306 OLED responds at `0x3C`. Use a separate 3.3 V
 breadboard rail fed from physical pin 1 and the shared ground rail. The Pi 5
-hardware role enables I²C at boot and loads `i2c-dev`. The dashboard lists
-the wiring in **Sensors & Pins**.
+hardware role enables I²C at boot and loads `i2c-dev`. In **Wiring & GPIO**, the MB-102 diagram shows a separate OLED power rail.
+In **Device Controls**, **Show test image** displays a raspberry and
+**Clear display** blanks the screen.
 
 Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.
 

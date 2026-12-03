@@ -51,6 +51,21 @@
         group: root
         mode: "0644"
 
+    - name: Check whether the OLED I2C bus is active
+      ansible.builtin.stat:
+        path: /sys/class/i2c-adapter/i2c-1
+      register: dashboard_i2c_bus
+
+    - name: Enable the OLED I2C bus on the running Pi
+      ansible.builtin.command: dtparam i2c_arm=on
+      changed_when: true
+      when: not dashboard_i2c_bus.stat.exists
+
+    - name: Load the I2C userspace module on the running Pi
+      community.general.modprobe:
+        name: i2c-dev
+        state: present
+
     - name: Install the SC1148 fan control command
       ansible.builtin.template:
         src: pi5-fan-control.j2
@@ -226,6 +241,7 @@
       loop:
         - "{{ dashboard_gpio_device.stdout }}"
         - /dev/spidev0.0
+        - /dev/i2c-1
       register: dashboard_devices
 
 - name: Create persistent dashboard state directory
@@ -297,7 +313,7 @@
     groups: "{{ dashboard_devices.results | map(attribute='stat.gid') | map('string') | unique | list if pi_dashboard_pi5_hardware | bool else [] }}"
     devices: >-
       {{ [dashboard_gpio_device.stdout ~ ':' ~ dashboard_gpio_device.stdout ~ ':rw',
-          '/dev/spidev0.0:/dev/spidev0.0:rw'] if pi_dashboard_pi5_hardware | bool else [] }}
+          '/dev/spidev0.0:/dev/spidev0.0:rw', '/dev/i2c-1:/dev/i2c-1:rw'] if pi_dashboard_pi5_hardware | bool else [] }}
     cap_drop: [ALL]
     security_opts: [no-new-privileges:true]
     read_only: true

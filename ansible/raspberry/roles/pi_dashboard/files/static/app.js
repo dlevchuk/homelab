@@ -301,6 +301,13 @@ async function sendControl(path, payload, statusId = 'control-status') {
   }
 }
 
+async function setOled(mode) {
+  if (await sendControl('/api/oled', {mode}, 'oled-control-status')) {
+    document.getElementById('oled-control-status').textContent =
+      mode === 'test' ? 'Test image sent' : 'Display cleared';
+  }
+}
+
 async function setFan(enabled) {
   await sendControl('/api/fan', enabled === 'auto' ? {mode:'auto'} : { enabled }, 'fan-control-status');
   await updateStatus();
