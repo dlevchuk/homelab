@@ -215,10 +215,16 @@ class NetworkTransitions(unittest.TestCase):
                 patch.object(m, 'have_internet', return_value=True), \
                 patch.object(m, 'time_synced', return_value=True), \
                 patch.object(m, 'uptime_sec', return_value=50), \
-                patch.object(m, 'send_telegram', return_value=False), \
+                patch.object(m, 'send_telegram', return_value=False) as send, \
+                patch.object(m.time, 'monotonic', side_effect=[100, 700, 710]), \
                 patch.object(m.time, 'sleep', side_effect=InterruptedError):
             with self.assertRaises(InterruptedError):
                 m.run_monitor()
+            self.assertEqual(len(m.load_state()['queue']), 1)
+            send.assert_not_called()
+            with self.assertRaises(InterruptedError):
+                m.run_monitor()
+            send.assert_called_once()
             self.assertEqual(len(m.load_state()['queue']), 1)
             with patch.object(m, 'send_telegram', return_value=True):
                 with self.assertRaises(InterruptedError):
@@ -228,6 +234,23 @@ class NetworkTransitions(unittest.TestCase):
 
 
 class HistoryAndDelivery(unittest.TestCase):
+    def test_delivery_window_batches_events_for_ten_minutes(self):
+        s = state(False)
+        s["queue"] = [{"text": "first"}]
+        self.assertFalse(m.delivery_window_elapsed(s, "a", 1000, 10, True))
+        s["queue"].append({"text": "second"})
+        self.assertFalse(m.delivery_window_elapsed(s, "a", 1599, 609, True))
+        self.assertTrue(m.delivery_window_elapsed(s, "a", 1600, 610, True))
+        m.summarize_queue(s)
+        self.assertEqual(s["queue"][0]["summary"]["events"], 2)
+
+    def test_delivery_window_recovers_after_reboot_and_ntp_sync(self):
+        s = state(False)
+        s["queue"] = [{"text": "first"}]
+        self.assertFalse(m.delivery_window_elapsed(s, "a", 1000, 100, True))
+        self.assertFalse(m.delivery_window_elapsed(s, "b", 0, 20, False))
+        self.assertTrue(m.delivery_window_elapsed(s, "b", 1600, 30, True))
+
     def test_backlog_becomes_one_summary_with_latest_details(self):
         s = state(False)
         s['queue'] = [dict(boot=str(n), prev=previous(ping_reboot=True),

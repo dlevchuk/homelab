@@ -37,6 +37,7 @@ HOST = os.environ.get("HOST_LABEL") or socket.gethostname()
 HEARTBEAT_DIR = os.environ.get("HEARTBEAT_DIR", "/var/lib/raspberry-outage")
 
 RETRY_SEC = 10
+DELIVERY_BATCH_SEC = 10 * 60
 SYNC_GRACE_SEC = 10 * 60    # скільки чекати NTP при вже наявному інтернеті
 MIN_BOOT_SEC = 10 * 60      # бут коротший за це і нештатно завершений = флап
 MAX_BOOTS_BACK = 10         # скільки бутів назад дивимось максимум
@@ -439,6 +440,31 @@ def summarize_queue(state):
     }]
 
 
+def delivery_window_elapsed(state, bid, now, mono, synced):
+    """Start a fixed window with the first ready event and keep it across restarts."""
+    queue = state["queue"]
+    if not queue or "text" not in queue[0]:
+        state.pop("delivery_batch", None)
+        return False
+
+    batch = state.get("delivery_batch")
+    if batch is None:
+        batch = state["delivery_batch"] = {"boot": bid, "mono": mono, "ts": now if synced else None}
+    if batch["boot"] != bid:
+        if synced and batch["ts"] is not None and now >= batch["ts"]:
+            elapsed = now - batch["ts"]
+            batch.update(boot=bid, mono=mono - elapsed)
+        elif synced or mono >= DELIVERY_BATCH_SEC:
+            batch.update(boot=bid, mono=0, ts=now - mono if synced else None)
+        else:
+            return False
+
+    elapsed = mono - batch["mono"]
+    if synced and batch["ts"] is None:
+        batch["ts"] = now - elapsed
+    return elapsed >= DELIVERY_BATCH_SEC
+
+
 def run_monitor():
     state = load_state()
     bid = boot_id()
@@ -459,23 +485,21 @@ def run_monitor():
         now, mono, uptime = time.time(), time.monotonic(), uptime_sec()
         before = json.dumps(state, sort_keys=True)
         record_sample(state, bid, online, synced, now, mono, uptime)
-        summarize_queue(state)
+        deliver = delivery_window_elapsed(state, bid, now, mono, synced)
+        if online and deliver:
+            summarize_queue(state)
         if json.dumps(state, sort_keys=True) != before:
             save_state(state)
-        if online:
-            # Обмежуємо пакет, щоб довга черга не блокувала моніторинг мережі.
-            for _ in range(5):
-                if not state["queue"] or "text" not in state["queue"][0]:
-                    break
-                event = state["queue"][0]
-                text = event["text"]
-                if synced and event.get("ready_ts") is not None:
-                    delay = time.time() - event["ready_ts"]
-                    if delay >= 60:
-                        text += f"\nЗатримка доставки після підготовки повідомлення: {fmt_duration(delay)}"
-                if not send_telegram(text):
-                    break
+        if online and deliver:
+            event = state["queue"][0]
+            text = event["text"]
+            if synced and event.get("ready_ts") is not None:
+                delay = now - event["ready_ts"] - DELIVERY_BATCH_SEC
+                if delay >= 60:
+                    text += f"\nЗатримка доставки понад вікно збору: {fmt_duration(delay)}"
+            if send_telegram(text):
                 state["queue"].pop(0)
+                state.pop("delivery_batch", None)
                 save_state(state)
         time.sleep(RETRY_SEC)
 
