@@ -208,6 +208,18 @@
         <div id="fan-control-status" role="status"></div>
       </div>
 
+      <div class="card">
+        <div class="card-head"><h2>SSD1306 OLED</h2></div>
+        <p class="power-note">128 × 64 · I²C-1 · 0x3C</p>
+        <div class="btn-row">
+          <button type="button" onclick="setOled('status')">Show system status</button>
+          <button type="button" onclick="setOled('test')">Show test image</button>
+          <button type="button" onclick="setOled('dance')">Pixel dance</button>
+          <button type="button" onclick="setOled('clear')">Clear display</button>
+        </div>
+        <div id="oled-control-status" role="status"></div>
+      </div>
+
     </section>
 
     <!-- Right column: Wiring and 40-pin pinout -->
@@ -278,6 +290,13 @@
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
                     <span class="bb-rail-desc">Powers: SC1148, MH-FMD, WS2813, HC-SR505</span>
+                  </div>
+                  <div class="bb-rail rail-3v3">
+                    <span class="bb-rail-label">+3.3 V</span>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <div class="bb-hole"></div><div class="bb-hole"></div><div class="bb-hole"></div>
+                    <span class="bb-rail-desc">Separate 3.3 V rail for OLED</span>
                   </div>
                   <div class="bb-rail rail-gnd">
                     <span class="bb-rail-label">GND</span>
@@ -376,6 +395,16 @@
                     <div style="margin-top:5px; font-size:9px; color:var(--text-dim);" id="pir-module-status">
                       ⬤ Waiting…
                     </div>
+                    </details>
+                  </div>
+
+                  <div class="bb-module" data-device="oled">
+                    <button class="bb-mod-title module-select" type="button" onclick="selectModule('oled')">SSD1306 OLED</button>
+                    <details class="module-details"><summary>128 × 64 · I²C-1 · 0x3C</summary>
+                      <div class="bb-mod-row"><div class="bb-mod-dot dot-orange"></div><span>VCC ← MB-102 3.3 V rail</span></div>
+                      <div class="bb-mod-row"><div class="bb-mod-dot dot-black"></div><span>GND ← MB-102 shared GND rail</span></div>
+                      <div class="bb-mod-row"><div class="bb-mod-dot dot-green"></div><span>SDA ↔ physical pin 3 (GPIO2)</span></div>
+                      <div class="bb-mod-row"><div class="bb-mod-dot dot-green"></div><span>SCL ← physical pin 5 (GPIO3)</span></div>
                     </details>
                   </div>
 

@@ -599,6 +599,12 @@ input:checked + .slider:before { transform: translateX(18px); }
   background: #332824;
   border: 1px solid #61483d;
 }
+.bb-rail.rail-3v3 {
+  background: #302a20;
+  border: 1px solid #66553b;
+}
+.rail-3v3 .bb-rail-label { color: var(--pin-3v3); }
+.rail-3v3 .bb-hole { background: var(--pin-3v3); }
 .bb-rail.rail-gnd {
   background: rgba(84,110,122,0.15);
   border: 1px solid rgba(84,110,122,0.4);

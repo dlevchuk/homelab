@@ -9,8 +9,10 @@ Controls:
 - ⚡ YwRobot 545043 Breadboard Power Map
 """
 
+import fcntl
 import os
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from html import escape
 from pathlib import Path
 import sys
@@ -103,6 +105,8 @@ def refresh_host_resources():
             print(f"Host sample history unavailable: {error}", flush=True)
         except (OSError, ValueError, KeyError, IndexError, ZeroDivisionError, http.client.HTTPException):
             host_resources = {**host_resources, "stale": True}
+        if PI5_HARDWARE:
+            refresh_oled_status()
         time.sleep(15 if METRICS_DIR else 5)
 
 
@@ -174,6 +178,133 @@ gpio_error = None
 spi = None
 gpio_req = None
 gpiod = None
+
+
+oled_lock = threading.Lock()
+oled_mode = "clear"
+
+
+def oled_status_frame():
+    from PIL import Image, ImageDraw, ImageFont
+
+    image = Image.new("1", (128, 64))
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=13)
+    draw.text((0, 0), "PI 5  SYSTEM", font=font, fill=1)
+    draw.line((0, 16, 127, 16), fill=1)
+    sample = host_resources
+    resources = sample["resources"]
+    if sample["stale"] or not resources:
+        lines = ["Metrics unavailable"]
+    else:
+        temperature = resources.get("cpu_temp")
+        temp = f"{temperature:.1f} C" if temperature is not None else "--"
+        ram = resources["ram"]
+        ram_pct = 100 * ram["used"] / ram["total"]
+        lines = [f"CPU temp   {temp}", f"CPU load   {resources['cpu_percent']:.0f}%",
+                 f"RAM used   {ram_pct:.0f}%"]
+    for y, line in enumerate(lines, start=0):
+        draw.text((0, 17 + y * 15), line, font=font, fill=1)
+    return oled_framebuffer(image)
+
+
+def oled_framebuffer(image):
+    pixels = image.load()
+    return bytes(
+        sum(bool(pixels[x, page * 8 + bit]) << bit for bit in range(8))
+        for page in range(8) for x in range(128)
+    )
+
+
+@lru_cache(maxsize=8)
+def oled_dance_frame(phase):
+    from PIL import Image, ImageDraw
+
+    lean = (0, 2, 4, 2, 0, -2, -4, -2)[phase]
+    lift = (0, 1, 2, 1, 0, 1, 2, 1)[phase]
+    x, y = 64 + lean, 19 - lift
+    image = Image.new("1", (128, 64))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((x - 13, y - 12, x + 13, y + 14), fill=1)
+    for side in (-1, 1):
+        hair = x + side * 15
+        draw.ellipse((hair - 4, y - 9, hair + 4, y + 5 + side * lean), fill=1)
+    draw.rounded_rectangle((x - 9, y - 4, x + 9, y + 12), radius=4, fill=0)
+    draw.polygon([(x - 10, y - 5), (x + 9, y - 6), (x + 6, y + 1),
+                  (x, y - 2), (x - 3, y + 2)], fill=1)
+    for eye in (x - 5, x + 5):
+        draw.rectangle((eye - 1, y + 3, eye + 1, y + 6), fill=1)
+    draw.arc((x - 3, y + 5, x + 3, y + 10), 0, 180, fill=1)
+    draw.rectangle((x - 4, y + 13, x + 4, y + 21), fill=1)
+    draw.polygon([(x - 4, y + 20), (x + 4, y + 20),
+                  (x + 11, y + 29), (x - 11, y + 29)], fill=1)
+    for side in (-1, 1):
+        bend = 12 if side * lean >= 0 else -4
+        draw.line([(x + side * 4, y + 15), (x + side * 11, y + 14 - bend // 2),
+                   (x + side * 16, y + 14 - bend)], fill=1, width=3)
+        foot = x + side * 7 + lean
+        draw.line([(x + side * 4, y + 29), (foot, y + 36),
+                   (foot + side * 3, y + 38)], fill=1, width=3)
+        star_x, star_y = x + side * (24 + phase % 3 * 3), y + 5 + side * lean
+        draw.line((star_x - 3, star_y, star_x + 3, star_y), fill=1)
+        draw.line((star_x, star_y - 3, star_x, star_y + 3), fill=1)
+    return oled_framebuffer(image)
+
+
+def animate_oled():
+    phase = 0
+    while True:
+        with oled_lock:
+            if oled_mode == "dance":
+                try:
+                    write_oled("dance", initialize=False, phase=phase)
+                except OSError:
+                    pass  # Retry the next frame if the display is disconnected.
+                phase = (phase + 1) % 8
+            else:
+                phase = 0
+        time.sleep(0.12)
+
+
+def refresh_oled_status():
+    with oled_lock:
+        if oled_mode == "status":
+            try:
+                write_oled("status", initialize=False)
+            except OSError:
+                pass  # Retry on the next metrics refresh.
+
+
+def write_oled(mode, initialize=True, phase=0):
+    frame = bytearray(128 * 8)
+    if mode == "status":
+        frame = oled_status_frame()
+    elif mode == "dance":
+        frame = oled_dance_frame(phase)
+    elif mode == "test":
+        # Draw outlined raspberry berries and two leaves.
+        berries = [(53, 27), (64, 24), (75, 27), (49, 38), (59, 36),
+                   (69, 36), (79, 38), (54, 48), (64, 46), (74, 48), (64, 56)]
+        for y in range(64):
+            for x in range(128):
+                berry = any(15 <= (x - cx)**2 + (y - cy)**2 <= 32 for cx, cy in berries)
+                leaf_x = abs(x - 64) - 8
+                leaf = 0.5 <= ((leaf_x + 12 - y) / 12)**2 + ((leaf_x - 12 + y) / 5)**2 <= 1
+                if berry or leaf:
+                    frame[128 * (y // 8) + x] |= 1 << (y % 8)
+
+    with open("/dev/i2c-1", "wb", buffering=0) as bus:
+        fcntl.ioctl(bus.fileno(), 0x0703, 0x3C)  # I2C_SLAVE
+        # Initialize SSD1306 with horizontal addressing and the full frame bounds.
+        if initialize:
+            bus.write(bytes.fromhex(
+                "00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 A1 C8 DA 12 81 60 "
+                "D9 F1 DB 40 A4 A6 2E"
+            ))
+        bus.write(bytes.fromhex("00 21 00 7F 22 00 07"))
+        for start in range(0, len(frame), 16):
+            bus.write(b"\x40" + frame[start:start + 16])
+        bus.write(b"\x00\xaf")
 
 
 def init_hardware():
@@ -626,7 +757,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
-        global auto_alarm_enabled
+        global auto_alarm_enabled, oled_mode
         parsed = urlparse(self.path)
         if not PI5_HARDWARE:
             self._json({"ok": False, "error": "Hardware controls disabled"}, status=404)
@@ -660,6 +791,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 host_request("POST", "/fan", {"mode": mode})
             except (OSError, ValueError, http.client.HTTPException):
                 self._json({"ok": False, "error": "Fan control unavailable"}, status=503)
+            else:
+                self._json({"ok": True})
+        elif parsed.path == "/api/oled":
+            mode = payload.get("mode")
+            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status", "dance"):
+                self._json({"ok": False, "error": "Invalid OLED mode"}, status=400)
+                return
+            try:
+                with oled_lock:
+                    write_oled(mode)
+                    oled_mode = mode
+            except OSError:
+                self._json({"ok": False, "error": "OLED unavailable on I²C-1"}, status=503)
             else:
                 self._json({"ok": True})
         elif parsed.path == "/api/motion-alert":
@@ -750,6 +894,7 @@ def main():
             except OSError:
                 pass
             threading.Thread(target=pir_monitor_thread, daemon=True).start()
+            threading.Thread(target=animate_oled, daemon=True, name="oled-animation").start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass

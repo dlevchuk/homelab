@@ -6,10 +6,10 @@ const PINOUT_DEFS = [
   { pin: 1, name: "3v3 Power", sub: "3.3V DC", type: "pwr3", isPwr: true },
   { pin: 2, name: "5v Power", sub: "5V DC", type: "pwr5", isPwr: true },
   // Pair 2: Pin 3 & Pin 4
-  { pin: 3, name: "GPIO 2", sub: "SDA / I2C1", type: "i2c", gpio: 2 },
+  { pin: 3, name: "GPIO 2", sub: "SDA / I2C1", type: "i2c", gpio: 2, device: "OLED SDA" },
   { pin: 4, name: "5v Power", sub: "5V DC", type: "pwr5", isPwr: true },
   // Pair 3: Pin 5 & Pin 6
-  { pin: 5, name: "GPIO 3", sub: "SCL / I2C1", type: "i2c", gpio: 3 },
+  { pin: 5, name: "GPIO 3", sub: "SCL / I2C1", type: "i2c", gpio: 3, device: "OLED SCL" },
   { pin: 6, name: "Ground", sub: "0V GND", type: "gnd", isGnd: true },
   // Pair 4: Pin 7 & Pin 8
   { pin: 7, name: "GPIO 4", sub: "GPCLK0", type: "gpio", gpio: 4 },
@@ -67,7 +67,7 @@ const PINOUT_DEFS = [
 let gpioState = {};
 let selectedPin;
 
-const MODULE_PINS = {fan: [12,16], buzzer: [18], led: [19], pir: [22]};
+const MODULE_PINS = {fan: [12,16], buzzer: [18], led: [19], pir: [22], oled: [3, 5]};
 function highlightConnections(pins) {
   document.querySelectorAll('[data-pin]').forEach(el => el.classList.toggle('connection-selected', pins.includes(Number(el.dataset.pin))));
   document.querySelectorAll('[data-device]').forEach(el => {
@@ -298,6 +298,13 @@ async function sendControl(path, payload, statusId = 'control-status') {
   } catch (error) {
     status.textContent = error.message;
     return false;
+  }
+}
+
+async function setOled(mode) {
+  if (await sendControl('/api/oled', {mode}, 'oled-control-status')) {
+    document.getElementById('oled-control-status').textContent =
+      {status: 'Showing live system status', test: 'Test image sent', dance: 'Playing pixel dance', clear: 'Display cleared'}[mode];
   }
 }
 

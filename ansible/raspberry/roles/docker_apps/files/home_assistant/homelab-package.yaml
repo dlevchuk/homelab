@@ -214,6 +214,11 @@ shell_command:
     --method org.freedesktop.login1.Manager.PowerOff false
 
 rest_command:
+  pi5_oled:
+    url: http://127.0.0.1:8080/api/oled
+    method: POST
+    content_type: application/json
+    payload: "{{ {'mode': mode} | to_json }}"
   pi5_motion_alert:
     url: http://127.0.0.1:8080/api/motion-alert
     method: POST

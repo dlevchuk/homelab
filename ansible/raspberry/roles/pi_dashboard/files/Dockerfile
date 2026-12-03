@@ -1,7 +1,7 @@
 FROM debian:trixie-slim
 ARG PI5_HARDWARE=0
 RUN apt-get update && apt-get install -y --no-install-recommends python3 tzdata ca-certificates \
-    && if [ "$PI5_HARDWARE" = 1 ]; then apt-get install -y --no-install-recommends python3-libgpiod python3-spidev; fi \
+    && if [ "$PI5_HARDWARE" = 1 ]; then apt-get install -y --no-install-recommends python3-libgpiod python3-spidev python3-pil; fi \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY pi5_dashboard.py pi5_host_metrics.py docker_metrics.py docker_metrics_proxy.py dashboard_config.py service_checks.py pi5_dashboard_history.py dashboard.schema.json dashboard.example.json favicon-pi5-v2.png favicon-pi5-v3.ico favicon-pi4.png favicon-pi4.ico ./

@@ -232,6 +232,25 @@ class ThermalTests(unittest.TestCase):
         handler.do_POST()
         handler._json.assert_called_once_with({'error': 'Endpoint not found.'}, 404)
 
+    def test_pinout_supports_collapse_toggle_and_zero_orientation_guide(self):
+        handler = self.web.Handler.__new__(self.web.Handler)
+        handler.path = '/'
+        handler.command = 'GET'
+        sent = {}
+        handler._asset = lambda data, mime: sent.update({'body': data.decode(), 'mime': mime})
+        handler.do_GET()
+        self.assertEqual(sent['mime'], 'text/html')
+        page = sent['body']
+        self.assertIn('id="show-all-pins"', page)
+        self.assertIn('Show all 40 pins', page)
+        self.assertIn('Component side view', page)
+        self.assertIn('Odd (1–39): closer to board center', page)
+        self.assertIn('Even (2–40): closer to board edge', page)
+
+        app_js = (THERMAL.parent / 'thermal-static/app.js').read_text()
+        self.assertIn('left.device || right.device', app_js)
+        self.assertIn('updatePinoutState(window.lastGpioState || {})', app_js)
+
 
 if __name__ == '__main__':
     unittest.main()

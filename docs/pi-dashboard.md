@@ -111,7 +111,7 @@ Recipients of a published image need only `compose.release.yaml` and `dashboard.
 
 ## Runtime and data
 
-The dashboard runs in Docker as the host user's UID/GID, with a read-only filesystem, no added capabilities, and no Docker socket mount. The host helper supplies telemetry over a local Unix socket. GPIO and SPI devices are mapped only for the Pi 5 hardware profile. The dashboard image is built with BuildKit on the Pi. An uncached build requires access to its package and image registries.
+The dashboard runs in Docker as the host user's UID/GID, with a read-only filesystem, no added capabilities, and no Docker socket mount. The host helper supplies telemetry over a local Unix socket. GPIO, SPI and the OLED I²C bus are mapped only for the Pi 5 hardware profile. The dashboard image is built with BuildKit on the Pi. An uncached build requires access to its package and image registries.
 
 | Runtime | Path or name |
 | --- | --- |
@@ -131,9 +131,18 @@ Both dashboard URLs keep their existing network exposure. The Pi 5 keeps its exi
 | MH-FMD buzzer | BCM GPIO24 | 18 |
 | HC-SR505 PIR | BCM GPIO25 | 22 |
 | SC1148 cooler | Blue PWM (BCM GPIO18) / yellow tach (BCM GPIO23) | 12 / 16 |
+| SSD1306 OLED | I²C-1 SDA (GPIO2) / SCL (GPIO3) | 3 / 5 |
 | Breadboard common ground | GND | 20 |
 
 The red SC1148 wire goes to the breadboard +5 V rail. The black wire goes to the shared GND rail. The YwRobot 545043 powers the breadboard's +5 V rail, including the cooler. GPIO18 carries the PWM signal, not the cooler's power supply. The RTC battery uses the separate `J5 / BAT` connector. The GPIO pinout labels physical pins 2 and 4 as 5 V; the breadboard has its own power supply.
+
+The 128 × 64 SSD1306 OLED responds at `0x3C`. Connect VCC and GND to the
+MB-102 3.3 V and shared ground rails. Connect SDA and SCL to physical pins 3
+and 5 on Pi 5. The hardware role enables I²C at boot and loads `i2c-dev`.
+In **Device Controls**, **Show system status** displays CPU temperature, CPU
+load and RAM usage. It refreshes with the host metrics. **Show test image**
+displays a raspberry, **Pixel dance** loops a monochrome animation, and
+**Clear display** blanks the screen. Selecting another mode stops the loop.
 
 Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.
 
@@ -187,6 +196,10 @@ journalctl -u pi-dashboard-host -b
 curl --unix-socket /run/pi-dashboard-host/api.sock http://localhost/status
 ```
 
+The Pi 5 dashboard uses its Tailscale hostname for local service links and
+HTTP checks, even when Ansible connects over the LAN. Cards for hubs hosted on
+Pi 4 report reachability from Pi 5 over Tailscale.
+
 ## Pi 5 in Home Assistant
 
 Open **Pi 5** in the Home Assistant sidebar. The responsive layout groups
@@ -194,6 +207,11 @@ host and fan readings, motion and hardware controls, planned outages from
 the outage mirror, and a 12-hour history. On wider screens, sections sit side by side.
 The WS2813-2 tile includes a brightness slider. The motion event counter
 starts over when the Pi 5 dashboard process restarts.
+
+The **SSD1306 OLED** section controls the physical Pi 5 display. **System
+status** shows live CPU temperature, CPU load and RAM usage. **Test image**
+shows a raspberry, **Pixel dance** plays the animation, and **Clear display**
+blanks the screen.
 
 **Beep** plays one short tone. **Motion alert** plays two short tones and
 flashes the pair red for five seconds when the PIR records new motion.

@@ -37,6 +37,35 @@
         line: 'dtparam=spi=on'
       notify: Reboot Pi
 
+    - name: Enable I2C for the Pi 5 OLED at boot
+      ansible.builtin.lineinfile:
+        path: "{{ boot_dir }}/config.txt"
+        regexp: '^#?dtparam=i2c_arm='
+        line: 'dtparam=i2c_arm=on'
+
+    - name: Load the I2C userspace interface at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/pi5-oled.conf
+        content: "i2c-dev\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Check whether the OLED I2C bus is active
+      ansible.builtin.stat:
+        path: /sys/bus/i2c/devices/i2c-1
+      register: dashboard_i2c_bus
+
+    - name: Enable the OLED I2C bus on the running Pi
+      ansible.builtin.command: dtparam i2c_arm=on
+      changed_when: true
+      when: not dashboard_i2c_bus.stat.exists
+
+    - name: Load the I2C userspace module on the running Pi
+      community.general.modprobe:
+        name: i2c-dev
+        state: present
+
     - name: Install the SC1148 fan control command
       ansible.builtin.template:
         src: pi5-fan-control.j2
@@ -89,11 +118,6 @@
     dest: /opt/{{ pi_dashboard_instance }}/static/
     mode: "0644"
     directory_mode: "0755"
-
-- name: Remove the retired dashboard icon
-  ansible.builtin.file:
-    path: /opt/{{ pi_dashboard_instance }}/service-icons/watchtower.png
-    state: absent
 
 - name: Copy dashboard icons
   ansible.builtin.copy:
@@ -217,20 +241,8 @@
       loop:
         - "{{ dashboard_gpio_device.stdout }}"
         - /dev/spidev0.0
+        - /dev/i2c-1
       register: dashboard_devices
-
-- name: Gather services before retiring the legacy dashboard
-  ansible.builtin.service_facts:
-  when: pi_dashboard_pi5_hardware | bool
-
-- name: Stop and disable legacy dashboard before acquiring hardware in Docker
-  ansible.builtin.systemd:
-    name: pi5-dashboard
-    state: stopped
-    enabled: false
-  when:
-    - pi_dashboard_pi5_hardware | bool
-    - "'pi5-dashboard.service' in ansible_facts.services"
 
 - name: Create persistent dashboard state directory
   ansible.builtin.file:
@@ -301,7 +313,7 @@
     groups: "{{ dashboard_devices.results | map(attribute='stat.gid') | map('string') | unique | list if pi_dashboard_pi5_hardware | bool else [] }}"
     devices: >-
       {{ [dashboard_gpio_device.stdout ~ ':' ~ dashboard_gpio_device.stdout ~ ':rw',
-          '/dev/spidev0.0:/dev/spidev0.0:rw'] if pi_dashboard_pi5_hardware | bool else [] }}
+          '/dev/spidev0.0:/dev/spidev0.0:rw', '/dev/i2c-1:/dev/i2c-1:rw'] if pi_dashboard_pi5_hardware | bool else [] }}
     cap_drop: [ALL]
     security_opts: [no-new-privileges:true]
     read_only: true

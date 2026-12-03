@@ -2,7 +2,7 @@
 
 [← Documentation](index.md) · [Source files](../ansible/raspberry/roles/thermal_cam/)
 
-The `thermal_cam` Ansible role deploys the Pi Zero dashboard for outage schedules and host telemetry, with a Raspberry Pi favicon marked **0** to distinguish it from Pi 5’s **5** favicon. The dashboard supports BME280 readings over SPI0. BME280 polling and SPI are currently disabled on Pi Zero while the sensor is disconnected.
+The `thermal_cam` Ansible role deploys the Pi Zero dashboard for outage schedules and host telemetry, with a Raspberry Pi favicon marked **0** to distinguish it from Pi 5’s **5** favicon. Pi Zero uses a BMP280 over SPI0 for live temperature and pressure and their historical charts.
 
 The dashboard serves HTML, CSS and JavaScript from `thermal-static/`.
 Settings updates, reboot, and shutdown require POST with an
@@ -10,26 +10,26 @@ Settings updates, reboot, and shutdown require POST with an
 The role installs the BME, SQLite, outage and media Python modules alongside the
 entry point. Pi Zero's former buzzer endpoint has been removed.
 
-On Pi Zero, click **Settings** to open a dialog over the current tab to edit the location coordinates, outage address or URL, service start date and optional birth date. **Infographics** uses the available page width and stacks its cards on narrow screens. On wide screens **Military** and **Birthday** sit side by side as equal-height cards. The **Military** card groups the counters from 19 February 2014, 24 February 2022 and the configured service start date. The separate **Birthday** section shows age, elapsed days and days until the next birthday using the configured birth date and Kyiv calendar dates. For 29 February birthdays, the countdown uses 28 February in non-leap years. The **Travel** panel shows visited countries and territories, coverage of seven regions, and expandable regional lists. The denominators are the 249 entries available in the picker. Grouping follows [UN M49](https://unstats.un.org/unsd/methodology/m49/overview/), with the Americas split into North and South America and the existing Taiwan code grouped in Asia. The panel’s **Edit List** button opens the same dialog at the country search. In **Settings**, search by Ukrainian or English name, add or remove countries, then save. The monthly calendar is on the **Power Outages & Services** tab below **Hours Without Power**. **Overview** shows Raspberry Pi Pinout on the left and Host System on the right on wide screens. The host card includes CPU, RAM and disk gauges, CPU temperature, throttling status and charts for samples collected while the page is open. In **Host System**, expand **Pi Zero Boot History** to see the current boot and the latest retained journal entries. Previous durations cover the logged intervals.
+On Pi Zero, click **Settings** to open a dialog over the current tab to edit the location coordinates, outage address or URL, service start date and optional birth date. **Infographics** uses the available page width and stacks its cards on narrow screens. On wide screens **Military** and **Birthday** sit side by side as equal-height cards. The **Military** card groups the counters from 19 February 2014, 24 February 2022 and the configured service start date. The separate **Birthday** section shows age, elapsed days and days until the next birthday using the configured birth date and Kyiv calendar dates. For 29 February birthdays, the countdown uses 28 February in non-leap years. The **Travel** panel shows visited countries and territories, coverage of seven regions, and expandable regional lists. The denominators are the 249 entries available in the picker. Grouping follows [UN M49](https://unstats.un.org/unsd/methodology/m49/overview/), with the Americas split into North and South America and the existing Taiwan code grouped in Asia. The panel’s **Edit List** button opens the same dialog at the country search. In **Settings**, search by Ukrainian or English name, add or remove countries, then save. The monthly calendar is on the **Power Outages & Services** tab below **Hours Without Power**. **Overview** shows Raspberry Pi Pinout on the left and Host System on the right on wide screens. By default the pinout collapses to rows with connected pins and includes a **Show all 40 pins** toggle, along with a Pi Zero 2 W component-side orientation diagram showing odd pins (1–39) toward the board center and even pins (2–40) toward the board edge. The host card includes CPU, RAM and disk gauges, CPU temperature, throttling status and charts for samples collected while the page is open. In **Host System**, expand **Pi Zero Boot History** to see the current boot and the latest retained journal entries. Previous durations cover the logged intervals.
 
 ## Camera archive
 
 The previous camera implementation, systemd configuration and documentation are preserved in [Git revision `374243e`](https://github.com/dlevchuk/homelab/tree/374243e7af8def7a24152977115028f62ac05dd7/ansible/raspberry/roles/thermal_cam). There are no camera recordings or snapshots to archive. The telemetry service uses `/home/pi/thermal_recordings/` for its database and settings.
 
-## BME280 on Raspberry Pi Zero
+## BMP280 on Raspberry Pi Zero
 
-Power off both boards and the breadboard supply before moving the sensor. Connect the BME280 to Pi Zero using SPI0/CE0.
+Power off both boards and the breadboard supply before moving the sensor. Connect the BMP280 directly to Pi Zero using SPI0/CE0.
 
 | Module pin | Pi Zero physical pin | Function |
 | --- | ---: | --- |
-| `VCC` | 17 | 3.3 V |
+| `VCC` | 1 | 3.3 V |
 | `GND` | 9 | Ground |
 | `SCL` | 23 | GPIO11 / SPI0 SCLK |
 | `SDA` | 19 | GPIO10 / SPI0 MOSI |
 | `SDO` | 21 | GPIO9 / SPI0 MISO |
 | `CSB` | 24 | GPIO8 / SPI0 CE0 |
 
-After reconnecting the sensor, set `thermal_bme_enabled: true` in `group_vars/raspberry_zero.yml` and deploy the role. The role sets `dtparam=spi=on` and reboots Pi Zero when the boot setting changes. With the sensor disabled, it sets `dtparam=spi=off`. Failed sensor initialization closes the SPI descriptor before the next retry. A BME280 responds with chip ID `0x60`. Open the Pi Zero dashboard at `http://<zero-host>:8080/` to see the readings and charts, or check `/health` for `bme280.available`. The database at `/home/pi/thermal_recordings/thermal.db` stores BME280 and outage history. The systemd timer syncs both with Supabase when credentials are configured.
+After reconnecting the sensor, set `thermal_bme_enabled: true` in `group_vars/raspberry_zero.yml` and deploy the role. The role sets `dtparam=spi=on` and reboots Pi Zero when the boot setting changes. With the sensor disabled, it sets `dtparam=spi=off`. Failed sensor initialization closes the SPI descriptor before the next retry. The installed BMP280 responds with chip ID `0x58` and supplies temperature and pressure. The driver also accepts BME280 (`0x60`). Existing humidity history remains available for ranges that contain it. Open the Pi Zero dashboard at `http://<zero-host>:8080/` to see the readings and charts, or check `/health` for `bme280.available`. The database at `/home/pi/thermal_recordings/thermal.db` stores BME280 and outage history. The systemd timer syncs both with Supabase when credentials are configured.
 
 ## Goodreads and IMDb
 
