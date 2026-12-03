@@ -1,0 +1,172 @@
+<style>
+  #bookmarks-designs .preview {
+    min-height: 310px;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    padding: 16px 12px 0;
+  }
+
+  #bookmarks-designs .preview[hidden] {
+    display: none;
+  }
+
+  #bookmarks-designs .panel {
+    box-sizing: border-box;
+    width: min(100%, 410px);
+    padding: 16px;
+    border: 1px solid #2a313a;
+    border-radius: 10px;
+    background: #1a1e24;
+    color: #e6edf3;
+    font: 14px/1.4 system-ui, sans-serif;
+  }
+
+  #bookmarks-designs .panel h2 {
+    margin: 0 0 12px;
+    font: 600 16px/1.4 system-ui, sans-serif;
+    color: #e6edf3;
+  }
+
+  #bookmarks-designs .panel h3 {
+    margin: 10px 0 5px;
+    font: 500 12px/1.4 system-ui, sans-serif;
+    color: #a1abb6;
+  }
+
+  #bookmarks-designs .rows {
+    display: grid;
+  }
+
+  #bookmarks-designs .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 2px;
+    border-bottom: 1px solid #2a313a;
+  }
+
+  #bookmarks-designs .row:last-child {
+    border-bottom: 0;
+  }
+
+  #bookmarks-designs .row i:last-child {
+    margin-left: auto;
+    color: #a1abb6;
+  }
+
+  #bookmarks-designs .tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  #bookmarks-designs .tile {
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    text-align: center;
+    padding: 8px 3px;
+    border: 1px solid #34404d;
+    border-radius: 7px;
+    background: #20262e;
+    overflow-wrap: anywhere;
+  }
+
+  #bookmarks-designs .tile i {
+    color: #9dc8e8;
+  }
+
+  #bookmarks-designs .pinned {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  #bookmarks-designs .pin {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #253644;
+    color: #e1effa;
+  }
+
+  #bookmarks-designs details {
+    border-top: 1px solid #2a313a;
+  }
+
+  #bookmarks-designs summary {
+    padding: 9px 0;
+  }
+
+  #bookmarks-designs .detail-line {
+    color: #b8c6d2;
+    padding: 0 0 8px 15px;
+  }
+
+  @media(max-width:390px) {
+    #bookmarks-designs .preview {
+      min-height: 340px;
+    }
+  }
+</style>
+<div id="bookmarks-designs" class="viz-carousel viz-dotted-background" aria-label="Варіанти блока Bookmarks"
+  data-previous-label="Попередній" data-next-label="Наступний">
+  <section class="preview" data-variant="Компактний список">
+    <div class="panel" aria-label="Bookmarks — компактний список">
+      <h2>Bookmarks</h2>
+      <h3>Personal</h3>
+      <div class="rows">
+        <div class="row"><i data-lucide="panel-top" aria-hidden="true"></i>Pi 5 Dashboard<i data-lucide="arrow-up-right"
+            aria-hidden="true"></i></div>
+        <div class="row"><i data-lucide="cpu" aria-hidden="true"></i>Pi Zero<i data-lucide="arrow-up-right"
+            aria-hidden="true"></i></div>
+        <div class="row"><i data-lucide="list-checks" aria-hidden="true"></i>OneMoreThing<i data-lucide="arrow-up-right"
+            aria-hidden="true"></i></div>
+      </div>
+      <h3>Entertainment</h3>
+      <div class="rows">
+        <div class="row"><i data-lucide="play" aria-hidden="true"></i>YouTube<i data-lucide="arrow-up-right"
+            aria-hidden="true"></i></div>
+        <div class="row"><i data-lucide="film" aria-hidden="true"></i>Rezka<i data-lucide="arrow-up-right"
+            aria-hidden="true"></i></div>
+      </div>
+    </div>
+  </section>
+  <section class="preview" data-variant="Плитки" hidden>
+    <div class="panel" aria-label="Bookmarks — плитки">
+      <h2>Bookmarks</h2>
+      <h3>Personal</h3>
+      <div class="tiles">
+        <div class="tile"><i data-lucide="panel-top" aria-hidden="true"></i>Pi 5 Dashboard</div>
+        <div class="tile"><i data-lucide="cpu" aria-hidden="true"></i>Pi Zero</div>
+        <div class="tile"><i data-lucide="list-checks" aria-hidden="true"></i>OneMoreThing</div>
+      </div>
+      <h3>Entertainment</h3>
+      <div class="tiles">
+        <div class="tile"><i data-lucide="play" aria-hidden="true"></i>YouTube</div>
+        <div class="tile"><i data-lucide="film" aria-hidden="true"></i>Rezka</div>
+      </div>
+    </div>
+  </section>
+  <section class="preview" data-variant="Закріплені та групи" hidden>
+    <div class="panel" aria-label="Bookmarks — закріплені та групи">
+      <h2>Bookmarks</h2>
+      <div class="pinned" aria-label="Pinned">
+        <span class="pin"><i data-lucide="pin" aria-hidden="true"></i>Pi 5 Dashboard</span>
+        <span class="pin"><i data-lucide="pin" aria-hidden="true"></i>Pi Zero</span>
+      </div>
+      <details open>
+        <summary>Personal</summary>
+        <div class="detail-line">OneMoreThing</div>
+      </details>
+      <details>
+        <summary>Entertainment</summary>
+        <div class="detail-line">YouTube · Rezka</div>
+      </details>
+    </div>
+  </section>
+</div>
