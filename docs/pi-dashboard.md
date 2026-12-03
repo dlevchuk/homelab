@@ -136,9 +136,9 @@ Both dashboard URLs keep their existing network exposure. The Pi 5 keeps its exi
 
 The red SC1148 wire goes to the breadboard +5 V rail. The black wire goes to the shared GND rail. The YwRobot 545043 powers the breadboard's +5 V rail, including the cooler. GPIO18 carries the PWM signal, not the cooler's power supply. The RTC battery uses the separate `J5 / BAT` connector. The GPIO pinout labels physical pins 2 and 4 as 5 V; the breadboard has its own power supply.
 
-The 128 × 64 SSD1306 OLED responds at `0x3C`. Use a separate 3.3 V
-breadboard rail fed from physical pin 1 and the shared ground rail. The Pi 5
-hardware role enables I²C at boot and loads `i2c-dev`. In **Wiring & GPIO**, the MB-102 diagram shows a separate OLED power rail.
+The 128 × 64 SSD1306 OLED responds at `0x3C`. Connect VCC and GND to the
+MB-102 3.3 V and shared ground rails. Connect SDA and SCL to physical pins 3
+and 5 on Pi 5. The hardware role enables I²C at boot and loads `i2c-dev`.
 In **Device Controls**, **Show system status** displays CPU temperature, CPU
 load and RAM usage. It refreshes with the host metrics. **Show test image**
 displays a raspberry, **Pixel dance** loops a monochrome animation, and
