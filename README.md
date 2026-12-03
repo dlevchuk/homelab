@@ -29,7 +29,7 @@ Other hosts are managed manually; see the [deployment guide](docs/deployment.md#
 | Pi 5 pending work | [Post-start checklist for MQTT, image pins, Wi-Fi backup and dashboard deployment](docs/pi5-online-checklist.md) |
 | Pi 5 assistant | [Hermes: setup and personal Telegram integration](docs/hermes.md) |
 | Wishlist monitoring | [Changedetection.io and price synchronization](docs/wishlist.md) |
-| Telemetry | [Outage dashboard, BME280 history and cloud sync](docs/thermal-camera.md) |
+| Telemetry | [Outage dashboard, BMP280/BME280 history and cloud sync](docs/thermal-camera.md) |
 | Power and internet recovery | [Reboot alerts, delivery behavior and limitations](docs/outage-notify.md) |
 | Scheduled power outages | [Power alerts](docs/power-alerts.md) |
 | Log retention | [Journal, rsyslog and Docker limits](docs/logging.md) |
@@ -54,6 +54,7 @@ scripts/
   deprecated/      Retired integrations and historical backups
 tests/             Offline Python regression tests
 docs/              All infrastructure, service and archived guides
+work/              UI mockup templates (including bookmarks layout variants)
 .github/workflows/ CI, deployment, power alerts and disabled meteo workflow
 ```
 

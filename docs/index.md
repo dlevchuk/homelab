@@ -18,7 +18,7 @@
 - [Pi 5 post-start checklist](pi5-online-checklist.md) — pending MQTT, image pins, Vault and dashboard work.
 - [Hermes](hermes.md) — assistant and personal Telegram integration.
 - [Wishlist monitoring](wishlist.md) — Changedetection.io and price synchronization.
-- [Telemetry dashboards](thermal-camera.md) — outages, BME280 and host telemetry.
+- [Telemetry dashboards](thermal-camera.md) — outages, BMP280/BME280 and host telemetry.
 - [Power and internet recovery](outage-notify.md) — reboot events and durable notifications.
 - [Power alerts](power-alerts.md) — text summaries from public Chernihivoblenergo JSON.
 - [Meteo](meteo.md) — weather reports; workflow currently disabled.
