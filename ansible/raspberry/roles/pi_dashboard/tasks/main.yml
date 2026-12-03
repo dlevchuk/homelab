@@ -37,6 +37,20 @@
         line: 'dtparam=spi=on'
       notify: Reboot Pi
 
+    - name: Enable I2C for the Pi 5 OLED at boot
+      ansible.builtin.lineinfile:
+        path: "{{ boot_dir }}/config.txt"
+        regexp: '^#?dtparam=i2c_arm='
+        line: 'dtparam=i2c_arm=on'
+
+    - name: Load the I2C userspace interface at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/pi5-oled.conf
+        content: "i2c-dev\n"
+        owner: root
+        group: root
+        mode: "0644"
+
     - name: Install the SC1148 fan control command
       ansible.builtin.template:
         src: pi5-fan-control.j2

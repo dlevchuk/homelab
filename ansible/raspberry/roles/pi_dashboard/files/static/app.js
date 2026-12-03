@@ -67,7 +67,7 @@ const PINOUT_DEFS = [
 let gpioState = {};
 let selectedPin;
 
-const MODULE_PINS = {fan: [12,16], buzzer: [18], led: [19], pir: [22]};
+const MODULE_PINS = {fan: [12,16], buzzer: [18], led: [19], pir: [22], oled: [1, 3, 5, 6]};
 function highlightConnections(pins) {
   document.querySelectorAll('[data-pin]').forEach(el => el.classList.toggle('connection-selected', pins.includes(Number(el.dataset.pin))));
   document.querySelectorAll('[data-device]').forEach(el => {

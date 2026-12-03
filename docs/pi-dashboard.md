@@ -131,9 +131,15 @@ Both dashboard URLs keep their existing network exposure. The Pi 5 keeps its exi
 | MH-FMD buzzer | BCM GPIO24 | 18 |
 | HC-SR505 PIR | BCM GPIO25 | 22 |
 | SC1148 cooler | Blue PWM (BCM GPIO18) / yellow tach (BCM GPIO23) | 12 / 16 |
+| SSD1306 OLED | I²C-1 SDA (GPIO2) / SCL (GPIO3) | 3 / 5 |
 | Breadboard common ground | GND | 20 |
 
 The red SC1148 wire goes to the breadboard +5 V rail. The black wire goes to the shared GND rail. The YwRobot 545043 powers the breadboard's +5 V rail, including the cooler. GPIO18 carries the PWM signal, not the cooler's power supply. The RTC battery uses the separate `J5 / BAT` connector. The GPIO pinout labels physical pins 2 and 4 as 5 V; the breadboard has its own power supply.
+
+The 128 × 64 SSD1306 OLED responds at `0x3C`. Use a separate 3.3 V
+breadboard rail fed from physical pin 1 and the shared ground rail. The Pi 5
+hardware role enables I²C at boot and loads `i2c-dev`. The dashboard lists
+the wiring in **Sensors & Pins**.
 
 Ansible loads `pwm-fan` and the `pi5-fan-gpio18` correction for RP1 PWM0 channel 2 and the falling-edge tachometer on GPIO23, two pulses per revolution. Kernel overlays and boot configuration remain on the host and are not managed inside Docker.
 
