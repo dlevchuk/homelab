@@ -104,6 +104,8 @@ def refresh_host_resources():
             print(f"Host sample history unavailable: {error}", flush=True)
         except (OSError, ValueError, KeyError, IndexError, ZeroDivisionError, http.client.HTTPException):
             host_resources = {**host_resources, "stale": True}
+        if PI5_HARDWARE:
+            refresh_oled_status()
         time.sleep(15 if METRICS_DIR else 5)
 
 
@@ -178,12 +180,51 @@ gpiod = None
 
 
 oled_lock = threading.Lock()
+oled_mode = "clear"
 
 
-def write_oled(show_image):
-    """Write a fixed test image or a blank frame to the Pi 5 OLED."""
+def oled_status_frame():
+    from PIL import Image, ImageDraw, ImageFont
+
+    image = Image.new("1", (128, 64))
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=13)
+    draw.text((0, 0), "PI 5  SYSTEM", font=font, fill=1)
+    draw.line((0, 16, 127, 16), fill=1)
+    sample = host_resources
+    resources = sample["resources"]
+    if sample["stale"] or not resources:
+        lines = ["Metrics unavailable"]
+    else:
+        temperature = resources.get("cpu_temp")
+        temp = f"{temperature:.1f} C" if temperature is not None else "--"
+        ram = resources["ram"]
+        ram_pct = 100 * ram["used"] / ram["total"]
+        lines = [f"CPU temp   {temp}", f"CPU load   {resources['cpu_percent']:.0f}%",
+                 f"RAM used   {ram_pct:.0f}%"]
+    for y, line in enumerate(lines, start=0):
+        draw.text((0, 17 + y * 15), line, font=font, fill=1)
+    pixels = image.load()
+    return bytearray(
+        sum(bool(pixels[x, page * 8 + bit]) << bit for bit in range(8))
+        for page in range(8) for x in range(128)
+    )
+
+
+def refresh_oled_status():
+    with oled_lock:
+        if oled_mode == "status":
+            try:
+                write_oled("status", initialize=False)
+            except OSError:
+                pass  # Retry on the next metrics refresh.
+
+
+def write_oled(mode, initialize=True):
     frame = bytearray(128 * 8)
-    if show_image:
+    if mode == "status":
+        frame = oled_status_frame()
+    elif mode == "test":
         # Draw outlined raspberry berries and two leaves.
         berries = [(53, 27), (64, 24), (75, 27), (49, 38), (59, 36),
                    (69, 36), (79, 38), (54, 48), (64, 46), (74, 48), (64, 56)]
@@ -195,13 +236,15 @@ def write_oled(show_image):
                 if berry or leaf:
                     frame[128 * (y // 8) + x] |= 1 << (y % 8)
 
-    with oled_lock, open("/dev/i2c-1", "wb", buffering=0) as bus:
+    with open("/dev/i2c-1", "wb", buffering=0) as bus:
         fcntl.ioctl(bus.fileno(), 0x0703, 0x3C)  # I2C_SLAVE
         # Initialize SSD1306 with horizontal addressing and the full frame bounds.
-        bus.write(bytes.fromhex(
-            "00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 A1 C8 DA 12 81 60 "
-            "D9 F1 DB 40 A4 A6 2E 21 00 7F 22 00 07"
-        ))
+        if initialize:
+            bus.write(bytes.fromhex(
+                "00 AE D5 80 A8 3F D3 00 40 8D 14 20 00 A1 C8 DA 12 81 60 "
+                "D9 F1 DB 40 A4 A6 2E"
+            ))
+        bus.write(bytes.fromhex("00 21 00 7F 22 00 07"))
         for start in range(0, len(frame), 16):
             bus.write(b"\x40" + frame[start:start + 16])
         bus.write(b"\x00\xaf")
@@ -657,7 +700,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
-        global auto_alarm_enabled
+        global auto_alarm_enabled, oled_mode
         parsed = urlparse(self.path)
         if not PI5_HARDWARE:
             self._json({"ok": False, "error": "Hardware controls disabled"}, status=404)
@@ -695,11 +738,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
         elif parsed.path == "/api/oled":
             mode = payload.get("mode")
-            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear"):
+            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status"):
                 self._json({"ok": False, "error": "Invalid OLED mode"}, status=400)
                 return
             try:
-                write_oled(mode == "test")
+                with oled_lock:
+                    write_oled(mode)
+                    oled_mode = mode
             except OSError:
                 self._json({"ok": False, "error": "OLED unavailable on I²C-1"}, status=503)
             else:
