@@ -204,6 +204,10 @@ the outage mirror, and a 12-hour history. On wider screens, sections sit side by
 The WS2813-2 tile includes a brightness slider. The motion event counter
 starts over when the Pi 5 dashboard process restarts.
 
+The **SSD1306 OLED** section controls the physical Pi 5 display. **System
+status** shows live CPU temperature, CPU load and RAM usage. **Test image**
+shows a raspberry, and **Clear display** blanks the screen.
+
 **Beep** plays one short tone. **Motion alert** plays two short tones and
 flashes the pair red for five seconds when the PIR records new motion.
 The previous LED setting resumes after the alert. A manual LED command
