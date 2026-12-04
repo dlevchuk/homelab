@@ -38,7 +38,7 @@ only the sensor on the next poll. Invalid samples are skipped in SQLite.
 
 ## Pi Zero in Home Assistant
 
-The **Pi Zero** sidebar dashboard shows BMP280 temperature and pressure,
+The **Pi Zero** tab in the **Pi5 Tuzhar** dashboard shows BMP280 temperature and pressure,
 a 24-hour chart, CPU temperature and uptime. Home Assistant on Pi 5 polls
 Pi Zero over Tailscale every minute and builds its own history. The Pi Zero
 dashboard continues to show its existing SQLite history. Deploy the Home

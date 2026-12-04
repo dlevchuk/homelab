@@ -268,3 +268,4 @@ views:
             icon: mdi:zigbee
           - type: tile
             entity: binary_sensor.zigbee_gateway_problem
+  - !include homelab-pi-zero-view.yaml
