@@ -48,6 +48,15 @@ views:
             grid_options:
               columns: 12
               rows: 2
+          - type: history-graph
+            title: CPU temperature · Last 12 hours
+            hours_to_show: 12
+            entities:
+              - entity: sensor.pi_5_cpu_temperature
+                name: CPU temperature
+            grid_options:
+              columns: 12
+              rows: auto
       - type: grid
         cards:
           - type: heading
@@ -96,6 +105,15 @@ views:
             grid_options:
               columns: 6
               rows: 1
+          - type: history-graph
+            title: Motion · Last 12 hours
+            hours_to_show: 12
+            entities:
+              - entity: binary_sensor.pi_5_motion
+                name: Motion
+            grid_options:
+              columns: 12
+              rows: 2
       - type: grid
         cards:
           - type: heading
@@ -152,7 +170,7 @@ views:
               - entity: input_text.pi5_oled_marquee_text
             grid_options:
               columns: 12
-              rows: auto
+              rows: 2
       - type: grid
         cards:
           - type: heading
@@ -215,18 +233,3 @@ views:
               - **Schedule mirror** · {{ 'Outage active' if zero_active else (zero_next | timestamp_custom('%d %b, %H:%M', true) if zero_next else 'No next outage') }}
               - **Ukraine Energy Monitor** · {{ 'Outage active' if monitor_active else (monitor_next | timestamp_custom('%d %b, %H:%M', true) if monitor_next else 'No next outage') }}
               {% endif %}
-      - type: grid
-        cards:
-          - type: heading
-            heading: Last 12 hours
-            icon: mdi:chart-line
-          - type: history-graph
-            hours_to_show: 12
-            entities:
-              - entity: sensor.pi_5_cpu_temperature
-                name: CPU temperature
-              - entity: binary_sensor.pi_5_motion
-                name: Motion
-            grid_options:
-              columns: 12
-              rows: auto
