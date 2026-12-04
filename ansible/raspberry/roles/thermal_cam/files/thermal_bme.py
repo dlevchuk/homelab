@@ -1,6 +1,10 @@
 import struct
 import time
 
+
+STALE_SAMPLE_SEC = 15 * 60
+ADC_SKIPPED = 0x80000
+
 def _u16(data, offset):
     return struct.unpack_from("<H", bytes(data), offset)[0]
 
@@ -14,12 +18,14 @@ def _s12(value):
 
 
 class BME280SpiReader:
-    """Small, BME280 and BMP280 reader using the configured SPI bus and chip select."""
+    """BME280 and BMP280 reader using the configured SPI bus and chip select."""
 
     def __init__(self, bus, device, speed_hz):
         import spidev
 
         self.spi = spidev.SpiDev()
+        self.last_raw = None
+        self.last_change = 0.0
         try:
             self.spi.open(bus, device)
             self.spi.max_speed_hz = speed_hz
@@ -28,8 +34,8 @@ class BME280SpiReader:
             # Humidity oversampling must be configured before ctrl_meas.
             if self.model == "BME280":
                 self._write(0xF2, 0x01)
+            self._write(0xF5, 0xB0)  # Configure standby and filter while asleep.
             self._write(0xF4, 0x27)  # temperature/pressure x1, normal mode
-            self._write(0xF5, 0xB0)  # 1000 ms standby, IIR filter x16
             time.sleep(0.2)
         except Exception:
             self.spi.close()
@@ -50,6 +56,13 @@ class BME280SpiReader:
             raise RuntimeError(f"Unexpected environmental sensor chip ID: 0x{chip_id:02X}")
 
         self.model = "BME280" if chip_id == 0x60 else "BMP280"
+        self._write(0xE0, 0xB6)  # Soft reset the sensor only.
+        time.sleep(0.01)
+        deadline = time.monotonic() + 0.1
+        while self._read(0xF3, 1)[0] & 1:  # Wait for calibration to copy from NVM.
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"{self.model} calibration reload timed out")
+            time.sleep(0.005)
         cal1 = self._read(0x88, 26 if self.model == "BME280" else 24)
         self.t1, self.t2, self.t3 = _u16(cal1, 0), _s16(cal1, 2), _s16(cal1, 4)
         self.p1 = _u16(cal1, 6)
@@ -69,6 +82,16 @@ class BME280SpiReader:
         data = self._read(0xF7, 8 if self.model == "BME280" else 6)
         raw_pressure = (data[0] << 12) | (data[1] << 4) | (data[2] >> 4)
         raw_temperature = (data[3] << 12) | (data[4] << 4) | (data[5] >> 4)
+
+        if ADC_SKIPPED in (raw_pressure, raw_temperature):
+            raise RuntimeError(f"{self.model} returned a skipped measurement")
+        now = time.monotonic()
+        raw = (raw_pressure, raw_temperature)
+        if raw != self.last_raw:
+            self.last_raw = raw
+            self.last_change = now
+        elif now - self.last_change >= STALE_SAMPLE_SEC:
+            raise RuntimeError(f"{self.model} raw readings unchanged for 15 minutes")
 
         var1 = (raw_temperature / 16384.0 - self.t1 / 1024.0) * self.t2
         var2 = ((raw_temperature / 131072.0 - self.t1 / 8192.0) ** 2) * self.t3

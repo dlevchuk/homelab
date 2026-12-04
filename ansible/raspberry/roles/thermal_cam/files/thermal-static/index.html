@@ -116,53 +116,6 @@
           </div>
 
         </section>
-      <div class="col bme-column">
-        <div class="card" id="bme-card">
-          <div class="card-header">
-            <h3 id="environment-title">Environmental Sensor</h3>
-            <span id="bme-status" class="status-badge warn">⌛ Waiting for sensor</span>
-          </div>
-          <div class="stats-grid">
-            <div class="stat-box">
-              <span class="stat-label">Temperature</span>
-              <span id="bme-temperature" class="stat-val">-</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Humidity</span>
-              <span id="bme-humidity" class="stat-val">-</span>
-            </div>
-            <div class="stat-box">
-              <span class="stat-label">Pressure</span>
-              <span id="bme-pressure" class="stat-val">-</span>
-            </div>
-          </div>
-          <div id="bme-summary" class="stat-sub" style="margin-top:10px">Temperature: - °C | Humidity: - % | Pressure: - hPa</div>
-
-          <div class="chart-toolbar" style="margin-top:14px">
-            <div class="chart-ranges" id="chart-ranges">
-              <button class="btn-sm" data-h="6" onclick="setChartRange(6)">6 h</button>
-              <button class="btn-sm active" data-h="24" onclick="setChartRange(24)">24 h</button>
-              <button class="btn-sm" data-h="168" onclick="setChartRange(168)">7 days</button>
-              <button class="btn-sm" data-h="720" onclick="setChartRange(720)">30 days</button>
-              <button class="btn-sm" data-h="8760" onclick="setChartRange(8760)">1 year</button>
-            </div>
-            <span id="chart-updated" class="stat-sub">-</span>
-          </div>
-          <div class="bme-chart">
-            <div class="bme-chart-head"><span>🌡 Temperature</span><span id="stats-temp" class="chart-stats">-</span></div>
-            <canvas id="chart-temp"></canvas>
-          </div>
-          <div class="bme-chart">
-            <div class="bme-chart-head"><span>💧 Humidity</span><span id="stats-hum" class="chart-stats">-</span></div>
-            <canvas id="chart-hum"></canvas>
-          </div>
-          <div class="bme-chart">
-            <div class="bme-chart-head"><span>🔽 Pressure</span><span id="stats-pres" class="chart-stats">-</span></div>
-            <canvas id="chart-pres"></canvas>
-          </div>
-        </div>
-
-      </div>
       </div>
       <div class="col host-column">
         <div class="card">
@@ -200,6 +153,56 @@
             <button class="btn-sm btn-danger" onclick="sysShutdown()">⚡ Shut Down Pi</button>
           </div>
         </div>
+      </div>
+
+      <div class="col bme-column">
+        <div class="card" id="bme-card">
+          <div class="card-header">
+            <h3 id="environment-title">Environmental Sensor</h3>
+            <span id="bme-status" class="status-badge warn">⌛ Waiting for sensor</span>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-label">Temperature</span>
+              <span id="bme-temperature" class="stat-val">-</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Humidity</span>
+              <span id="bme-humidity" class="stat-val">-</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Pressure</span>
+              <span id="bme-pressure" class="stat-val">-</span>
+            </div>
+          </div>
+          <div id="bme-summary" class="stat-sub" style="margin-top:10px">Temperature: - °C | Humidity: - % | Pressure: - hPa</div>
+
+          <div class="chart-toolbar" style="margin-top:14px">
+            <div class="chart-ranges" id="chart-ranges">
+              <button class="btn-sm" data-h="6" onclick="setChartRange(6)">6 h</button>
+              <button class="btn-sm active" data-h="24" onclick="setChartRange(24)">24 h</button>
+              <button class="btn-sm" data-h="168" onclick="setChartRange(168)">7 days</button>
+              <button class="btn-sm" data-h="720" onclick="setChartRange(720)">30 days</button>
+              <button class="btn-sm" data-h="8760" onclick="setChartRange(8760)">1 year</button>
+            </div>
+            <span id="chart-updated" class="stat-sub">-</span>
+          </div>
+          <div class="overview-sensor-charts">
+            <div class="bme-chart">
+              <div class="bme-chart-head"><span>🌡 Temperature</span><span id="stats-temp" class="chart-stats">-</span></div>
+              <canvas id="chart-temp"></canvas>
+            </div>
+            <div class="bme-chart">
+              <div class="bme-chart-head"><span>💧 Humidity</span><span id="stats-hum" class="chart-stats">-</span></div>
+              <canvas id="chart-hum"></canvas>
+            </div>
+            <div class="bme-chart">
+              <div class="bme-chart-head"><span>🔽 Pressure</span><span id="stats-pres" class="chart-stats">-</span></div>
+              <canvas id="chart-pres"></canvas>
+            </div>
+          </div>
+        </div>
+
       </div>
 
     </div>

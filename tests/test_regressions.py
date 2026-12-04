@@ -119,6 +119,32 @@ class ThermalTests(unittest.TestCase):
             self.web = importlib.import_module('thermal_web')
             self.outage = importlib.import_module('thermal_outage')
 
+    def test_bmp280_resets_and_rejects_invalid_or_frozen_adc(self):
+        import struct
+        import thermal_bme
+
+        spi = Mock()
+        calibration = list(struct.pack("<HhhHhhhhhhhh", 27504, 26435, -1000,
+                                       36477, -10685, 3024, 2855, 140, -7,
+                                       15500, -14600, 6000))
+        adc = [0x65, 0x5A, 0xC0, 0x7E, 0xED, 0x00]
+        spi.xfer2.side_effect = lambda data: [0] + {
+            0xD0: [0x58], 0xF3: [0], 0x88: calibration, 0xF7: adc,
+        }.get(data[0], [])
+        with patch.dict(sys.modules, {"spidev": Mock(SpiDev=Mock(return_value=spi))}), \
+                patch.object(thermal_bme.time, "sleep"):
+            reader = thermal_bme.BME280SpiReader(0, 0, 500000)
+        writes = [call.args[0] for call in spi.xfer2.call_args_list if call.args[0][0] < 0x80]
+        self.assertEqual(writes, [[0x60, 0xB6], [0x75, 0xB0], [0x74, 0x27]])
+        with patch.object(thermal_bme.time, "monotonic", side_effect=[10, 909, 910]):
+            self.assertTrue(reader.read()["available"])
+            self.assertTrue(reader.read()["available"])
+            with self.assertRaisesRegex(RuntimeError, "unchanged"):
+                reader.read()
+        adc[:3] = [0x80, 0, 0]
+        with self.assertRaisesRegex(RuntimeError, "skipped measurement"):
+            reader.read()
+
     def test_database_connections_close_after_success_and_failure(self):
         db = self.web.ThermalDB(str(self.state / 'test.db'))
         with db._connect() as connection:

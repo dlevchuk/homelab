@@ -1,0 +1,58 @@
+views:
+  - title: Pi Zero
+    path: overview
+    icon: mdi:raspberry-pi
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: BMP280
+            icon: mdi:thermometer
+          - type: tile
+            entity: sensor.pi_zero_ambient_temperature
+            name: Temperature
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.pi_zero_atmospheric_pressure
+            name: Air pressure
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: history-graph
+            title: Last 24 hours
+            hours_to_show: 24
+            entities:
+              - sensor.pi_zero_ambient_temperature
+              - sensor.pi_zero_atmospheric_pressure
+      - type: grid
+        cards:
+          - type: heading
+            heading: Host
+            icon: mdi:raspberry-pi
+          - type: tile
+            entity: sensor.pi_zero_cpu_temperature
+            name: CPU temperature
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: tile
+            entity: sensor.pi_zero_uptime
+            name: Uptime
+            icon: mdi:clock-outline
+            grid_options:
+              columns: 6
+              rows: 1
+          - type: button
+            name: Open Pi Zero Dashboard
+            icon: mdi:open-in-new
+            icon_height: 22px
+            tap_action:
+              action: url
+              url_path: http://zero.tail72e9f.ts.net:8080/
+            grid_options:
+              columns: 12
+              rows: 2
