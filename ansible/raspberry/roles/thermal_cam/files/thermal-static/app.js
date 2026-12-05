@@ -121,7 +121,7 @@ function updateDayWidget(prefix, startDate, today, emptyHint=''){
     document.getElementById(`${prefix}-m`).textContent = '—';
     document.getElementById(`${prefix}-d`).textContent = '—';
     document.getElementById(`${prefix}-sub`).textContent = startDate ? 'The date is in the future' : emptyHint;
-    return;
+    return null;
   }
   const days = Math.floor((today - start) / 86400000);
   const duration = calendarDuration(start, today);
@@ -130,6 +130,7 @@ function updateDayWidget(prefix, startDate, today, emptyHint=''){
   document.getElementById(`${prefix}-m`).textContent = duration.months;
   document.getElementById(`${prefix}-d`).textContent = duration.days;
   document.getElementById(`${prefix}-sub`).textContent = `Since ${start.toLocaleDateString('en-GB', {timeZone:'UTC'})}`;
+  return days;
 }
 
 function nextBirthday(birthday, today){
@@ -152,8 +153,11 @@ function updateDayCounters(){
   const today = new Date(Date.UTC(part('year'), part('month') - 1, part('day')));
   const birthday = savedSettings?.birthday || '';
   updateDayWidget('invasion', '2014-02-19', today);
-  updateDayWidget('war', '2022-02-24', today);
-  updateDayWidget('srv', savedSettings?.service_start || '', today, 'Set your service start date in Settings');
+  const warDays = updateDayWidget('war', '2022-02-24', today);
+  const serviceDays = updateDayWidget('srv', savedSettings?.service_start || '', today, 'Set your service start date in Settings');
+  document.getElementById('srv-share').textContent = serviceDays !== null && warDays > 0
+    ? `${(serviceDays / warDays).toLocaleString('en-GB', {style:'percent', maximumFractionDigits:1})} of the full-scale invasion`
+    : '';
   updateDayWidget('birthday', birthday, today, 'Set your birth date in Settings');
   const next = nextBirthday(birthday, today);
   const daysUntil = next === null ? null : (next - today) / 86400000;
