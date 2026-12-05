@@ -771,12 +771,16 @@ function mediaElement(tag, text, className){
   return element;
 }
 
-function renderMedia(kind, summary){
+function renderMedia(kind, summary, nextImport){
+  const nextImportLabel = nextImport
+    ? 'Next scheduled import ' + kyivDateTime.format(new Date(nextImport * 1000))
+    : 'Next scheduled import unavailable';
   const el = document.getElementById('media-' + kind + '-content');
   const labels = mediaLabels[kind];
   el.replaceChildren();
   if(!summary){
-    el.append(mediaElement('p', 'Upload ' + labels.file + ' or a ZIP export.', 'stat-sub'));
+    el.append(mediaElement('p', 'Upload ' + labels.file + ' or a ZIP export.', 'stat-sub'),
+      mediaElement('p', nextImportLabel, 'stat-sub'));
     return;
   }
   const stats = mediaElement('div', '', 'media-stats');
@@ -827,7 +831,8 @@ function renderMedia(kind, summary){
     el.append(mediaElement('h4', labels.recent, 'stat-sub'), recent);
   }
   const date = kyivDateTime.format(new Date(summary.imported*1000));
-  el.append(mediaElement('p', 'Imported ' + date + ' · records in file: ' + summary.total, 'stat-sub'));
+  el.append(mediaElement('p', 'Imported ' + date + ' · records in file: ' + summary.total, 'stat-sub'),
+    mediaElement('p', nextImportLabel, 'stat-sub'));
 }
 
 let mediaChange = 0;
@@ -839,7 +844,7 @@ async function loadMedia(){
     if(!response.ok) throw new Error();
     const data = await response.json();
     if(version !== mediaChange) return;
-    for(const kind of Object.keys(mediaLabels)) renderMedia(kind, data[kind]);
+    for(const kind of Object.keys(mediaLabels)) renderMedia(kind, data[kind], data.next_import);
   }catch{
     for(const kind of Object.keys(mediaLabels)){
       document.getElementById('media-' + kind + '-status').textContent = 'Could not load data.';
@@ -862,7 +867,7 @@ async function importMedia(kind, input){
     const data = await response.json();
     if(!response.ok) throw new Error(data.error);
     mediaChange++;
-    renderMedia(kind, data);
+    renderMedia(kind, data, data.next_import);
     status.textContent = 'Updated.';
   }catch(error){
     status.textContent = error.message || 'Import failed.';

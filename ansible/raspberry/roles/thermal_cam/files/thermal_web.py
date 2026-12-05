@@ -164,6 +164,22 @@ def get_system_uptime():
         return format_uptime(time.time() - START_TIME)
 
 
+def next_media_import():
+    try:
+        raw = subprocess.check_output(
+            ["busctl", "get-property", "org.freedesktop.systemd1",
+             "/org/freedesktop/systemd1/unit/thermal_2dmedia_2dsync_2etimer",
+             "org.freedesktop.systemd1.Timer", "NextElapseUSecRealtime"],
+            text=True, timeout=1, stderr=subprocess.DEVNULL,
+        )
+        microseconds = int(raw.split()[1])
+        if 0 < microseconds < 2**64 - 1:
+            return microseconds // 1_000_000
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        pass
+    return None
+
+
 def get_boot_history():
     with open("/proc/uptime", encoding="ascii") as uptime_file:
         uptime = float(uptime_file.read().split()[0])
@@ -501,7 +517,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": message}, 400)
             return
         thermal_db.save_media_summary(kind, summary)
-        self._json(thermal_db.media_summaries()[kind])
+        self._json({**thermal_db.media_summaries()[kind], "next_import": next_media_import()})
 
     def _handle_json_write(self, path):
         if self.headers.get_content_type() != "application/json":
@@ -627,7 +643,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         if path == "/api/media":
-            self._json(thermal_db.media_summaries())
+            self._json({**thermal_db.media_summaries(), "next_import": next_media_import()})
             return
 
         if path in FAVICON_FILES:
