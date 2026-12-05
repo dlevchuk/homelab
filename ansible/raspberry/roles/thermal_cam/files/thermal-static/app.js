@@ -730,7 +730,7 @@ function showVisitedCountries(){
     const card = document.createElement('details');
     card.className = 'travel-region';
     card.dataset.region = region.name;
-    card.open = openRegions.has(region.name) || (firstRender && region === mostVisited && region.visited.length > 0);
+    card.open = openRegions.has(region.name) || (firstRender && region === mostVisited && region.name !== 'Europe' && region.visited.length > 0);
     const heading = document.createElement('summary');
     const stats = document.createElement('strong');
     stats.textContent = region.visited.length + ' of ' + region.total;
