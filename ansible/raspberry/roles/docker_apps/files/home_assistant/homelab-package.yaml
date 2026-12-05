@@ -274,11 +274,11 @@ lovelace:
       mode: yaml
       title: Pi Zero
       icon: mdi:raspberry-pi
-      show_in_sidebar: true
+      show_in_sidebar: false
       filename: homelab-pi-zero-dashboard.yaml
     electricity-pi5:
       mode: yaml
-      title: Pi 5
+      title: Pi5 Tuzhar
       icon: mdi:raspberry-pi
       show_in_sidebar: true
       filename: homelab-electricity-dashboard.yaml

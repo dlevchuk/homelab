@@ -209,6 +209,13 @@ the outage mirror, and a 12-hour history. On wider screens, sections sit side by
 The WS2813-2 tile includes a brightness slider. The motion event counter
 starts over when the Pi 5 dashboard process restarts.
 
+Open **Pi5 Tuzhar** in the Home Assistant sidebar. The **Pi 5** view
+contains the host controls and outage schedule. The **Tuzhar** view contains
+the temperature, humidity and battery readings and the Zigbee gateway status.
+
+The Pi 5 overview puts the 12-hour CPU temperature chart under **Host and
+cooling** and the 12-hour motion timeline under **Motion and controls**.
+
 The **SSD1306 OLED** section controls the physical Pi 5 display. **System
 status** shows live CPU temperature, CPU load and RAM usage. **Pixel dance**
 plays the animation, **OLED scrolling text** + **Scroll text** scrolls custom
