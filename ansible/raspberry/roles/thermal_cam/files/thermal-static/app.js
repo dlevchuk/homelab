@@ -979,8 +979,7 @@ async function sysShutdown(){
 }
 
 let previousHostCPU;
-const hostHistory = new Map();
-let lastHostHistoryRender = 0;
+let lastHostHistory;
 
 function updateOverviewHost(s) {
   const counters = s.cpu_times;
@@ -993,27 +992,23 @@ function updateOverviewHost(s) {
     ring.style.setProperty('--fill', Math.max(0, Math.min(100, value ?? 0)) + '%');
   }
 
-  const now = Date.now();
-  const minute = Math.floor(now / 60000);
-  const sample = hostHistory.get(minute) ?? [null, null, null];
-  for (const [index, value] of [cpu, s.memory?.percent, s.cpu_temp].entries()) {
-    if (value != null) sample[index] = Math.max(sample[index] ?? value, value);
-  }
-  hostHistory.set(minute, sample);
-  for (const time of hostHistory.keys()) {
-    if (time <= minute - 60) hostHistory.delete(time);
-  }
-
-  if (now - lastHostHistoryRender < 15000) return;
-  lastHostHistoryRender = now;
+  const history = s.history;
+  const snapshot = JSON.stringify(history ?? null);
+  if (snapshot === lastHostHistory) return;
+  lastHostHistory = snapshot;
+  const rows = history?.rows ?? [];
+  document.getElementById('sys-history-status').textContent = !history
+    ? 'History unavailable.'
+    : rows.length ? 'Sampled once per minute.' : 'Waiting for the first sample…';
   for (const [index, key] of ['cpu', 'ram', 'temp'].entries()) {
     const chart = document.getElementById('sys-' + key + '-history');
     const bars = [];
-    for (const [time, values] of hostHistory) {
-      const value = values[index];
+    for (const row of rows) {
+      const time = row[0];
+      const value = row[index + 1];
       if (value == null) continue;
       const bar = document.createElement('span');
-      bar.style.gridColumn = time - minute + 60;
+      bar.style.gridColumn = time - history.minute + 60;
       bar.style.height = Math.max(0, Math.min(value, 100)) + '%';
       bar.title = new Date(time * 60000).toLocaleTimeString() + ' · ' +
         value.toFixed(1) + (key === 'temp' ? ' °C' : '%');

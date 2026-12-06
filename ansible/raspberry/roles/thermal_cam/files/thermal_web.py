@@ -8,6 +8,7 @@ import time
 import json
 import math
 import shutil
+import sqlite3
 import threading
 import subprocess
 from datetime import date, datetime, timedelta
@@ -411,6 +412,26 @@ def bme_history(hours):
             "count": len(rows), "rows": rows}
 
 
+def host_history_loop():
+    previous = None
+    while True:
+        minute = int(time.time()) // 60
+        counters = get_cpu_times()
+        cpu = None
+        if counters is not None and previous is not None:
+            total = counters[0] - previous[0]
+            idle = counters[1] - previous[1]
+            if total > 0 and 0 <= idle <= total:
+                cpu = round(100 * (total - idle) / total, 1)
+        previous = counters
+        memory = get_mem_usage()
+        try:
+            thermal_db.record_host_sample(minute, cpu, memory["percent"] if memory else None, get_cpu_temp())
+        except (OSError, sqlite3.Error) as error:
+            print(f"Host history sample unavailable: {error}", flush=True)
+        time.sleep(60 - time.time() % 60)
+
+
 def bme_db_loop():
     global _bme_db_last_write
     skip_logged = False
@@ -702,6 +723,11 @@ class Handler(BaseHTTPRequestHandler):
                 "throttled": get_throttled_status(),
                 "gpio": get_gpio_status(),
             }
+            minute = int(time.time()) // 60
+            try:
+                body["sys_stats"]["history"] = {"minute": minute, "rows": thermal_db.host_history(minute)}
+            except (OSError, sqlite3.Error):
+                body["sys_stats"]["history"] = None
             self._json(body)
             return
 
@@ -772,6 +798,8 @@ if __name__ == "__main__":
         threading.Thread(target=bme_db_loop, daemon=True, name="bme-db").start()
 
     srv = ThermalHTTPServer(("0.0.0.0", PORT), Handler)
+    if not BME_ONLY:
+        threading.Thread(target=host_history_loop, daemon=True, name="host-history").start()
     print(f"http://0.0.0.0:{PORT}/")
     try:
         srv.serve_forever()
