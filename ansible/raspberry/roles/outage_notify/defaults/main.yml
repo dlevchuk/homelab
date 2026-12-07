@@ -4,3 +4,6 @@ outage_notify_dir: /home/pi/scripts
 # Токени з env (CI експортує їх з GitHub Secrets)
 outage_notify_bot_token: "{{ lookup('env', 'TELEGRAM_TOKEN') }}"
 outage_notify_chat_id: "{{ lookup('env', 'TELEGRAM_TO') }}"
+
+# Prefer a Vault override for local runs. CI passes a JSON map keyed by inventory host.
+outage_healthchecks_ping_urls: "{{ lookup('env', 'HEALTHCHECKS_PI_URLS') | default('{}', true) | from_json }}"

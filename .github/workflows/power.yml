@@ -18,6 +18,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Signal scheduled start to Healthchecks
+        if: github.event_name == 'schedule'
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECKS_POWER_URL }}
+        run: |
+          [[ -n "$HC_URL" ]] || exit 0
+          if ! curl --disable --proto '=https' --fail --silent --output /dev/null \
+              --connect-timeout 5 --max-time 10 "${HC_URL%/}/start"; then
+            echo "::warning::Could not report the scheduled start to Healthchecks"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -33,6 +44,7 @@ jobs:
 
       - name: Run script
         env:
+          REQUIRE_TELEGRAM: "1"
           TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_TO }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -40,8 +52,25 @@ jobs:
           OUTAGE_GROUP: ${{ vars.OUTAGE_GROUP }}
         run: python scripts/light_outage/power.py
 
+      - name: Report scheduled result to Healthchecks
+        id: healthchecks_result
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECKS_POWER_URL }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          [[ -n "$HC_URL" ]] || exit 0
+          url="${HC_URL%/}"
+          [[ "$JOB_STATUS" == success ]] || url="$url/fail"
+          if curl --disable --proto '=https' --fail --silent --output /dev/null \
+              --connect-timeout 5 --max-time 10 "$url"; then
+            echo 'reported=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not report the scheduled result to Healthchecks"
+          fi
+
       - name: Notify Telegram on failure
-        if: failure()
+        if: failure() && steps.healthchecks_result.outputs.reported != 'true'
         uses: appleboy/telegram-action@68ac04bda0e0f4755e24649161566b4b6732cc83 # v1.1.2
         with:
           to: ${{ secrets.TELEGRAM_TO }}

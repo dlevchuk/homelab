@@ -94,3 +94,43 @@ Heartbeat продовжує працювати окремим таймером.
 ```sh
 python3 -m unittest discover -s tests -v
 ```
+
+
+## Зовнішній heartbeat: Healthchecks.io
+
+Створи три **Simple** checks: `rpi-pi4`, `rpi-pi5`, `rpi-zero`.
+Period — **1 хв**, Grace Time — **3 хв**. Підключи Telegram та збережи
+окремі UUID ping URL. Три Pi — три незалежні алерти; якщо зникне весь
+домашній інтернет, можуть спрацювати всі. Алерт не визначає причину збою.
+
+Для CI створи GitHub Actions secret `HEALTHCHECKS_PI_URLS` із JSON-мапою.
+Для ручного Ansible deploy задай ту ж мапу під ключем
+`outage_healthchecks_ping_urls` у зашифрованому Vault. Ключі — точні
+`inventory_hostname`. Почни з одного запису (заміни демонстраційний UUID):
+
+```json
+{
+  "rpi-pi5": "https://hc-ping.com/00000000-0000-0000-0000-000000000000"
+}
+```
+
+На хості Ansible кладе URL в окремий root-only файл із правами `0600`.
+`raspberry-healthchecks.timer` надсилає сигнал раз на хвилину і не змінює
+локальний `heartbeat.sh` або Telegram-чергу. Без URL новий таймер не
+встановлюється; пропуск URL у наступному запуску не вимикає вже
+налаштований таймер. Для навмисного вимкнення спочатку призупини check
+у Healthchecks.io, прибери його URL із мапи й виконай
+`sudo systemctl disable --now raspberry-healthchecks.timer` на відповідному Pi.
+
+**Валідація.** Розгорни спочатку Pi 5 і перевір статус check, потім зупини
+лише таймер й дочекайся алерту (приблизно 4 хв від останнього пінгу).
+Запусти таймер знову й перевір повідомлення про відновлення:
+
+```sh
+systemctl list-timers raspberry-healthchecks.timer
+journalctl -u raspberry-healthchecks.service -n 20
+sudo systemctl stop raspberry-healthchecks.timer
+sudo systemctl start raspberry-healthchecks.timer
+```
+
+Тільки після успішного тесту додай URL для Pi 4 і Pi Zero та розгорни їх.

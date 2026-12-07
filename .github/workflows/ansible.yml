@@ -103,6 +103,7 @@ jobs:
           LIMIT: ${{ steps.scope.outputs.limit }}
           TAGS: ${{ steps.scope.outputs.tags }}
           CHECK_MODE: ${{ inputs.check && 'true' || 'false' }}
+          HEALTHCHECKS_PI_URLS: ${{ secrets.HEALTHCHECKS_PI_URLS }}
           ANSIBLE_PIPELINING: "True"
           ANSIBLE_FORKS: "10"
           ANSIBLE_SSH_ARGS: "-o ControlMaster=auto -o ControlPersist=60s -o ServerAliveInterval=15 -o ConnectTimeout=15"
