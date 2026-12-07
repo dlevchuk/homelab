@@ -145,6 +145,21 @@ class ThermalTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "skipped measurement"):
             reader.read()
 
+    def test_host_history_survives_reopening_and_expires_after_an_hour(self):
+        path = str(self.state / "thermal.db")
+        db = self.web.thermal_db
+        db.record_host_sample(100, 12.5, 40, 52)
+        db.record_host_sample(101, None, 41, 53)
+        db.record_host_sample(100, None, 99, 99)
+
+        reopened = self.web.ThermalDB(path)
+        self.assertEqual(reopened.host_history(101), [(100, 12.5, 40, 52), (101, None, 41, 53)])
+        self.assertEqual(reopened.host_history(160), [(101, None, 41, 53)])
+
+        reopened.record_host_sample(161, 10, 42, 54)
+        self.assertEqual(reopened.host_history(161), [(161, 10, 42, 54)])
+        self.assertEqual(reopened.host_history(101), [])
+
     def test_database_connections_close_after_success_and_failure(self):
         db = self.web.ThermalDB(str(self.state / 'test.db'))
         with db._connect() as connection:

@@ -7,7 +7,7 @@ import threading
 import time
 
 class ThermalDB:
-    """Thread-safe SQLite wrapper для збереження даних BME280 та відключень."""
+    """Thread-safe SQLite wrapper для збереження даних телеметрії та відключень."""
 
     def __init__(self, path):
         self._path = path
@@ -54,7 +54,31 @@ class ThermalDB:
                 conn.execute(
                     "CREATE TABLE IF NOT EXISTS media_exports (kind TEXT PRIMARY KEY, imported INTEGER NOT NULL, summary TEXT NOT NULL)"
                 )
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS host_samples (
+                        minute INTEGER PRIMARY KEY,
+                        cpu REAL,
+                        ram REAL,
+                        temperature REAL
+                    )
+                """)
                 conn.commit()
+
+    def record_host_sample(self, minute, cpu, ram, temperature):
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO host_samples VALUES (?, ?, ?, ?)",
+                (minute, cpu, ram, temperature),
+            )
+            conn.execute("DELETE FROM host_samples WHERE minute < ?", (minute - 59,))
+
+    def host_history(self, minute):
+        with self._lock, self._connect() as conn:
+            return conn.execute(
+                "SELECT minute, cpu, ram, temperature FROM host_samples "
+                "WHERE minute BETWEEN ? AND ? ORDER BY minute",
+                (minute - 59, minute),
+            ).fetchall()
 
     def media_summaries(self):
         with self._lock, self._connect() as conn:
