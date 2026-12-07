@@ -122,7 +122,13 @@ Period — **1 хв**, Grace Time — **3 хв**. Підключи Telegram та
 у Healthchecks.io, прибери його URL із мапи й виконай
 `sudo systemctl disable --now raspberry-healthchecks.timer` на відповідному Pi.
 
-**Валідація.** Розгорни спочатку Pi 5 і перевір статус check, потім зупини
+**Валідація.** У GitHub Actions → Run Ansible Playbook вибери гілку зі
+змінами, `limit: rpi-pi5` і `healthchecks_only: true`. Цей режим
+міняє лише налаштування зовнішнього heartbeat та вимагає URL для обраного Pi.
+Локальний еквівалент — `--limit rpi-pi5 --tags external_healthchecks`
+із відповідним Ansible Vault.
+
+Розгорни спочатку Pi 5 і перевір статус check, потім зупини
 лише таймер й дочекайся алерту (приблизно 4 хв від останнього пінгу).
 Запусти таймер знову й перевір повідомлення про відновлення:
 

@@ -4,6 +4,13 @@ set -euo pipefail
 limit="$MANUAL_LIMIT"
 tags=""
 
+if [[ "$EVENT" == workflow_dispatch && "${HEALTHCHECKS_ONLY:-false}" == true ]]; then
+  case "$limit" in
+    rpi-pi4|rpi-pi5|rpi-zero) tags=external_healthchecks ;;
+    *) echo "::error::Select exactly one Pi for a Healthchecks-only deployment"; exit 1 ;;
+  esac
+fi
+
 if [[ "$EVENT" == push ]]; then
   limit=all
   changed=$(mktemp)

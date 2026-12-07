@@ -66,9 +66,10 @@
     state: started
 
 - name: Set up optional external heartbeat
+  tags: [external_healthchecks]
   vars:
     outage_healthchecks_url: "{{ outage_healthchecks_ping_urls[inventory_hostname] | default('') }}"
-  when: outage_healthchecks_url | length > 0
+  when: outage_healthchecks_url | length > 0 or 'external_healthchecks' in ansible_run_tags
   block:
     - name: Validate the Healthchecks ping URL
       ansible.builtin.assert:
