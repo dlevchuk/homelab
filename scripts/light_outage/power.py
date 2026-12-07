@@ -27,37 +27,44 @@ DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 def send_telegram(msg):
     if not BOT_TOKEN or not CHAT_ID:
         print("⚠️ Missing Telegram credentials")
-        return
+        return False
 
     try:
         response = requests.post(
             f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
             data={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"},
-            timeout=10
+            timeout=10,
         )
         response.raise_for_status()
-        print(f"✓ Telegram message sent")
-    except Exception as e:
-        print(f"Telegram error: {e}")
+        data = response.json()
+        if not isinstance(data, dict) or data.get("ok") is not True:
+            print("Telegram did not confirm delivery")
+            return False
+    except (requests.RequestException, ValueError) as exc:
+        # HTTP exceptions can include URLs with credentials.
+        print(f"Telegram error: {type(exc).__name__}")
+        return False
+    print("✓ Telegram message sent")
+    return True
+
 
 def send_discord(msg):
     if not DISCORD_WEBHOOK_URL:
-        print("⚠️ Discord webhook URL not set, skipping Discord notification")
         return
 
     try:
         # Convert Telegram HTML tags (<b>) to Discord markdown formatting (**)
         discord_msg = msg.replace("<b>", "**").replace("</b>", "**")
-
         response = requests.post(
             DISCORD_WEBHOOK_URL,
             json={"content": discord_msg},
-            timeout=10
+            timeout=10,
         )
         response.raise_for_status()
-        print(f"✓ Discord message sent")
-    except Exception as e:
-        print(f"Discord error: {e}")
+        print("✓ Discord message sent")
+    except requests.RequestException as exc:
+        print(f"Discord warning: {type(exc).__name__}")
+
 
 def parse_schedule(data, date, group):
     midnight = datetime.combine(date, datetime.min.time())
@@ -91,7 +98,7 @@ def format_time_delta(minutes):
     days = hours / 24
     return f"{days:.1f} днів"
 
-def main():
+def main(*, require_telegram=False):
     if not LOCATION_NAME:
         sys.exit("❌ Error: LOCATION_NAME environment variable must be set.")
 
@@ -105,6 +112,7 @@ def main():
         print(f"❌ Schedule unavailable: {exc}")
         outages = None
 
+    schedule_ok = outages is not None
     all_outages = {LOCATION_NAME: outages}
 
     # Build message
@@ -156,12 +164,15 @@ def main():
     print(message)
     print(f"{'='*60}\n")
 
-    send_telegram(message)
+    telegram_ok = send_telegram(message) if require_telegram or BOT_TOKEN or CHAT_ID else None
     send_discord(message)
 
+    if not schedule_ok or telegram_ok is False:
+        return 1
     print("✓ Script completed")
+    return 0
 
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(require_telegram=os.environ.get("REQUIRE_TELEGRAM") == "1"))

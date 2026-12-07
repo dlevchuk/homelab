@@ -64,3 +64,59 @@
     name: raspberry-outage-heartbeat.timer
     enabled: true
     state: started
+
+- name: Set up optional external heartbeat
+  tags: [external_healthchecks]
+  vars:
+    outage_healthchecks_url: "{{ outage_healthchecks_ping_urls[inventory_hostname] | default('') }}"
+  when: outage_healthchecks_url | length > 0 or 'external_healthchecks' in ansible_run_tags
+  block:
+    - name: Validate the Healthchecks ping URL
+      ansible.builtin.assert:
+        that:
+          - outage_healthchecks_url is match('^https://hc-ping[.]com/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
+        fail_msg: "Use the check's UUID-based https://hc-ping.com URL."
+      no_log: true
+
+    - name: Install curl for the external heartbeat
+      ansible.builtin.apt:
+        name: curl
+        state: present
+
+    - name: Install the external heartbeat script
+      ansible.builtin.copy:
+        src: healthchecks-heartbeat.sh
+        dest: /usr/local/bin/raspberry-healthchecks-heartbeat
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Write the host's external heartbeat credential
+      ansible.builtin.copy:
+        dest: /etc/default/raspberry-healthchecks
+        content: |
+          HEALTHCHECKS_PING_URL={{ outage_healthchecks_url }}
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      diff: false
+
+    - name: Install external heartbeat units
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - raspberry-healthchecks.service
+        - raspberry-healthchecks.timer
+
+    - name: Enable external heartbeat
+      ansible.builtin.systemd:
+        name: raspberry-healthchecks.timer
+        daemon_reload: true
+        enabled: true
+        state: started
+      when: not ansible_check_mode

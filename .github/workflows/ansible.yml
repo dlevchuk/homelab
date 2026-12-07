@@ -18,6 +18,12 @@ on:
         required: false
         default: false
 
+      healthchecks_only:
+        description: "Install only the external Healthchecks timer (requires a single Pi in limit)"
+        type: boolean
+        required: false
+        default: false
+
 # Serialize fleet changes so two runs cannot reconfigure the same Pi concurrently.
 concurrency:
   group: raspberry-deploy
@@ -62,6 +68,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
           MANUAL_LIMIT: ${{ inputs.limit || 'all' }}
+          HEALTHCHECKS_ONLY: ${{ inputs.healthchecks_only && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/raspberry-deploy-scope.sh
 
@@ -103,6 +110,7 @@ jobs:
           LIMIT: ${{ steps.scope.outputs.limit }}
           TAGS: ${{ steps.scope.outputs.tags }}
           CHECK_MODE: ${{ inputs.check && 'true' || 'false' }}
+          HEALTHCHECKS_PI_URLS: ${{ secrets.HEALTHCHECKS_PI_URLS }}
           ANSIBLE_PIPELINING: "True"
           ANSIBLE_FORKS: "10"
           ANSIBLE_SSH_ARGS: "-o ControlMaster=auto -o ControlPersist=60s -o ServerAliveInterval=15 -o ConnectTimeout=15"

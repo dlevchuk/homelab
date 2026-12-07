@@ -1,0 +1,10 @@
+[Unit]
+Description=Send Raspberry Pi reachability heartbeat to Healthchecks.io
+
+[Service]
+Type=oneshot
+DynamicUser=true
+NoNewPrivileges=true
+EnvironmentFile=/etc/default/raspberry-healthchecks
+ExecStart=/usr/local/bin/raspberry-healthchecks-heartbeat
+TimeoutStartSec=15s
