@@ -46,6 +46,7 @@ jobs:
           all_checks = event == 'workflow_dispatch' or '.github/workflows/ci.yml' in paths
           checks = {
               'tests': all_checks or any(p.startswith(('tests/', 'ansible/raspberry/', 'scripts/')) for p in paths),
+              'power_timer': all_checks or '.github/workflows/power.yml' in paths or any(p.startswith('scripts/light_outage/cloudflare-timer/') for p in paths),
               'windows': all_checks or any(p.startswith('ansible/windows/') for p in paths),
               'raspberry': all_checks or any(
                   p.startswith(('ansible/raspberry/', 'scripts/ci/raspberry-'))
@@ -76,6 +77,10 @@ jobs:
       - name: Python regression tests
         if: steps.changes.outputs.tests == 'true'
         run: python -m unittest discover -s tests -v
+
+      - name: Cloudflare power timer tests
+        if: steps.changes.outputs.power_timer == 'true'
+        run: node --test scripts/light_outage/cloudflare-timer/worker.test.mjs
 
       - name: Install Ansible lint tools
         if: steps.changes.outputs.windows == 'true'
