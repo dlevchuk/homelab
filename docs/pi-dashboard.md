@@ -219,8 +219,11 @@ Open **Pi5 Tuzhar** in the Home Assistant sidebar. The **Pi 5** view
 contains the host controls and outage schedule. The **Tuzhar** view contains
 the temperature, humidity and battery readings and the Zigbee gateway status.
 
-The Pi 5 overview puts the 12-hour CPU temperature chart under **Host and
-cooling** and the 12-hour motion timeline under **Motion and controls**.
+The Pi 5 overview puts live host readings and motion controls first, then
+planned outages and OLED controls. Both 12-hour history charts sit together
+below, side by side on wider screens. The **Pi Zero** tab under **Pi5 Tuzhar**
+keeps the sensor view without an external shortcut; the separate **Pi Zero**
+sidebar dashboard still links to its hardware dashboard.
 
 The **SSD1306 OLED** section controls the physical Pi 5 display. **System
 status** shows live CPU temperature, CPU load and RAM usage. **Pixel dance**
@@ -233,12 +236,11 @@ The previous LED setting resumes after the alert. A manual LED command
 overrides the flash. The Pi 5 dashboard's own alarm toggle uses the same
 signal and takes over triggering it when enabled.
 
-The **Fan output** tile shows the PWM percentage. Use **Open Pi 5 Dashboard**
-to open wiring, GPIO and fan controls.
+The **Fan output** tile shows the PWM percentage.
 
-Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted from the current list. **Diesel price history** compares the last seven days of Recorder data for the standard diesel sensors with recorded prices. Each current price links to a Google Maps search for nearby stations in that network. The price list annotates standard Army+ Pluses diesel discounts published by the program. The annotations are maintained in YAML and displayed separately from the network price. Check current terms in the Army+ app.
+Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted from the current list. **Diesel price history** shows seven days of Recorder data in two native charts to keep fewer price lines in each view. Each chart scales to its own prices; compare the axis labels when switching charts. Each current price links to a Google Maps search for nearby stations in that network. The price list annotates standard Army+ Pluses diesel discounts published by the program. The annotations are maintained in YAML and displayed separately from the network price. Check current terms in the Army+ app.
 
-**Before you drive** shows six-hour Open-Meteo forecasts near Home, using Home Assistant's Home zone rounded to 0.1° for the request. It links to the Waze live map. On wide screens the graph spans both columns, with current prices on the left and the trip and document cards on the right. **Documents and insurance** links to MTSBU and the Driver’s Cabinet. Set **Insurance expiry date** and enable **Insurance reminders** to get local Home Assistant notifications at 09:00 on the expiry date and 1, 7 and 14 days before.
+**Before you drive** shows six-hour Open-Meteo forecasts near Home, using Home Assistant's Home zone rounded to 0.1° for the request. On wide screens the history charts sit side by side above the price and trip cards. **Documents and insurance** keeps the expiry and reminder settings. Set **Insurance expiry date** and enable **Insurance reminders** to get local Home Assistant notifications at 09:00 on the expiry date and 1, 7 and 14 days before.
 
 The Home Assistant package polls the outage JSON mirror directly once a minute and Pi 5's local
 dashboard every 15 seconds. When the outage schedule is stale or unreachable,
@@ -261,6 +263,6 @@ Disable **Pi 5 scheduled outage shutdown** under Home Assistant automations to p
 
 ### Optional Ukrainian data sources
 
-The Car dashboard can show current conditions, temperature, humidity and wind speed from Home Assistant entities provided by the [Ukrainian Hydrometeorological Center integration](https://github.com/denysdovhan/ha-ukr-hmc). In the integration, add a weather location for forecast-based conditions or a weather station for measured conditions.
+The Car dashboard shows current conditions from the [Ukrainian Hydrometeorological Center integration](https://github.com/denysdovhan/ha-ukr-hmc). Add a weather location for forecast-based conditions or a weather station for measured conditions. The card displays the available temperature and dew point (°C), humidity (%), pressure (hPa), and wind speed, gusts (m/s) and direction. It omits missing readings and does not change the Home Assistant unit preferences.
 
 [Ukraine Energy Monitor](https://github.com/fastiuk/ukraine-energy-monitor) can be configured for the same provider and outage group as Pi Zero. The **Schedule cross-check** card on the Pi 5 dashboard compares the configured group 5.1 with the JSON mirror also used by Pi Zero. It shows whether the sources agree on the active outage or next start, and requires a successful Energy Monitor refresh in the last 15 minutes. Scheduled shutdown requires a fresh confirmation from the direct mirror. A fresh, published Energy Monitor schedule for the same day must also agree on the start time. An explicitly empty published schedule counts as disagreement. If Energy Monitor is stale, unreachable, or has no published schedule for that day, the direct mirror alone can confirm shutdown.
