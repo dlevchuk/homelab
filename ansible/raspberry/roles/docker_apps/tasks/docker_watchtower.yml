@@ -1,0 +1,16 @@
+---
+- name: Run Watchtower with automatic container updates
+  community.docker.docker_container:
+    name: watchtower
+    image: "{{ watchtower_image }}"
+    state: started
+    restart_policy: unless-stopped
+    env:
+      WATCHTOWER_SCHEDULE: "0 0 6 * * *"
+      WATCHTOWER_MONITOR_ONLY: "false"
+      WATCHTOWER_CLEANUP: "true"
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"

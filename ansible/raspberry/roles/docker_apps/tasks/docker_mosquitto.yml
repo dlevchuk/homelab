@@ -29,6 +29,6 @@
       - "{{ docker_dir }}/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"
       - "{{ docker_dir }}/mosquitto/data:/mosquitto/data"
     labels:
-      com.centurylinklabs.watchtower.enable: "false"
+      com.centurylinklabs.watchtower.enable: "true"
     restart_policy: unless-stopped
     restart: "{{ docker_apps_mosquitto_config.changed }}"

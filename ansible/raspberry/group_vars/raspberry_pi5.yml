@@ -81,14 +81,14 @@ enable_changedetection: false
 changedetection_tailscale_enabled: false
 enable_wishlist_price_sync: false
 
-# Digests verified against the running Pi 5 containers.
-enable_watchtower: false
+# Registry tags are updated by Watchtower.
+enable_watchtower: true
 enable_mosquitto: true
-speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest@sha256:5b9532220c558055a999bee20b190adc5a17c6fdbdc81b7af44538773899ae59
-syncthing_image: lscr.io/linuxserver/syncthing:latest@sha256:91e5a75d719b4f9919fc5332c7350d1477cf07bd62143506cec88694e94fbbc9
-dozzle_image: amir20/dozzle:latest@sha256:74600d62dd73a72a5d36fbd0c98af649203df921d74310b7ed383ef63392358e
-portainer_agent_image: portainer/agent:latest@sha256:481254e877ca278b8d6e4ffd37e352ee221fbf712dfb4635edf93c6378ae8c35
-hermes_image: nousresearch/hermes-agent:stable@sha256:276d44685c65c0cb2a25f190b63c65c8906f9dc76486fb1c05ae71b5826bda08
-beszel_agent_image: henrygd/beszel-agent:latest@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
-glances_image: nicolargo/glances:latest-full@sha256:ed5ea7545b91f06debb7c497859fcdfa4ef2da51ba3d1bc5625cf9f74724b912
-home_assistant_image: ghcr.io/home-assistant/home-assistant:stable@sha256:23f4dfbb69ce76315dbc4de7915504f1c2dcecd7ca2648113a493a385972e133
+speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest
+syncthing_image: lscr.io/linuxserver/syncthing:latest
+dozzle_image: amir20/dozzle:latest
+portainer_agent_image: portainer/agent:latest
+hermes_image: nousresearch/hermes-agent:stable
+beszel_agent_image: henrygd/beszel-agent:latest
+glances_image: nicolargo/glances:latest-full
+home_assistant_image: ghcr.io/home-assistant/home-assistant:stable

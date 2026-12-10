@@ -51,17 +51,17 @@ directory and checks SSH host keys collected over Tailscale during setup.
 
 ### Docker image updates
 
-Pi 4 and Pi 5 application image digests were checked against the running
-containers. Watchtower has been retired on Pi 4 and Pi 5. Review image updates
-through Renovate pull requests.
-Mosquitto on Pi 5 is pinned to an ARM64-compatible image.
+Pi 4 and Pi 5 run the maintained NickFedor Watchtower fork. It checks
+registry-backed running services daily at 06:00 in the host time zone and
+recreates containers when a newer image appears on their configured tags.
+Persistent volumes are kept; Watchtower removes superseded images after updates.
+The locally built Pi Dashboard is excluded because Ansible builds it from
+the repository, and the updater is itself pinned and excluded. Gitea stays on
+the `1-rootless` major channel; Mosquitto stays on `2.1-alpine`. Other apps follow
+their configured registry channels.
 
-[Renovate configuration](../.github/renovate.json) is on `main`. It tracks
-Docker images in Raspberry Pi Ansible YAML and Dockerfiles, with automerge
-disabled. In the [Renovate GitHub App](https://github.com/apps/renovate),
-select only `dlevchuk/homelab` and verify that the first Renovate pull request
-matches the intended images. Review ARM architecture support and release notes
-before merging. Dependabot continues to handle GitHub Actions dependencies.
+Renovate is intentionally disabled for this repository. Dependabot continues to
+handle GitHub Actions dependencies.
 
 Manual run of a single Pi from GitHub: Actions → `Run Ansible Playbook` → Run workflow → `limit` (`rpi-pi4`, `rpi-zero`, `rpi-pi5`). Tick `check` for a dry-run (`--check --diff`, nothing is changed on the hosts). Shell/command tasks are skipped in check mode, so treat the result as a preview, not a guarantee.
 
