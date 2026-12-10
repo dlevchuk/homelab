@@ -1,14 +1,16 @@
 name: Discord webhook status (read only)
 
 on:
-  push:
-    branches: [codex/discord-webhook-readonly-dec10]
+  pull_request:
+    branches: [main]
+    types: [opened]
     paths: [.github/workflows/discord-webhook-readonly.yml]
 
 permissions: {}
 
 jobs:
   check:
+    if: github.head_ref == 'codex/discord-webhook-readonly-dec10' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
