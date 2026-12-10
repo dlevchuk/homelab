@@ -165,6 +165,23 @@ def get_system_uptime():
         return format_uptime(time.time() - START_TIME)
 
 
+MEDIA_FRESHNESS_PATH = Path("/var/lib/thermal-media-sync/freshness.json")
+
+
+def media_freshness():
+    try:
+        data = json.loads(MEDIA_FRESHNESS_PATH.read_text())
+        if isinstance(data, dict) and type(data.get("checked")) is int and isinstance(data.get("sources"), dict):
+            return {
+                "checked": data["checked"],
+                "sources": {k: v for k, v in data["sources"].items()
+                            if k in {"imdb", "goodreads", "feedly"} and type(v) is int and v > 0},
+            }
+    except (OSError, ValueError):
+        pass
+    return {"checked": None, "sources": {}}
+
+
 def next_media_import():
     try:
         raw = subprocess.check_output(
@@ -574,7 +591,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         finally:
             MEDIA_REFRESH_LOCK.release()
-        self._json({**after, "changed": before != after, "next_import": next_media_import()})
+        self._json({**after, "changed": before != after, "next_import": next_media_import(),
+                    "freshness": media_freshness()})
 
     def _handle_json_write(self, path):
         if self.headers.get_content_type() != "application/json":
@@ -700,7 +718,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         if path == "/api/media":
-            self._json({**thermal_db.media_summaries(), "next_import": next_media_import()})
+            self._json({**thermal_db.media_summaries(), "next_import": next_media_import(),
+                        "freshness": media_freshness()})
             return
 
         if path in FAVICON_FILES:
