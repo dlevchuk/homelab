@@ -14,7 +14,7 @@ portainer_admin_password: "{{ lookup('env', 'PORTAINER_ADMIN_PASSWORD') | defaul
 # Docker engine
 enable_docker_install: true
 
-# Watchtower is opt-in and reports only; Ansible remains the deployment source.
+# Watchtower updates registry-tagged workloads on enabled hosts.
 enable_watchtower: false
 watchtower_image: nickfedor/watchtower:1.25.0@sha256:319ead263bd498962c50c15fa7ba829cbbda002ca59a059847e72b3668c7f907
 
@@ -130,4 +130,4 @@ glances_image: nicolargo/glances:latest-full
 portainer_agent_image: portainer/agent:latest
 home_assistant_image: ghcr.io/home-assistant/home-assistant:stable
 enable_mosquitto: false
-mosquitto_image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+mosquitto_image: eclipse-mosquitto:2.1-alpine

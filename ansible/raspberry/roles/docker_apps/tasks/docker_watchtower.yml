@@ -1,5 +1,5 @@
 ---
-- name: Run Watchtower in monitor-only mode
+- name: Run Watchtower with automatic container updates
   community.docker.docker_container:
     name: watchtower
     image: "{{ watchtower_image }}"
@@ -7,7 +7,7 @@
     restart_policy: unless-stopped
     env:
       WATCHTOWER_SCHEDULE: "0 0 6 * * *"
-      WATCHTOWER_MONITOR_ONLY: "true"
+      WATCHTOWER_MONITOR_ONLY: "false"
       WATCHTOWER_CLEANUP: "false"
     volumes:
       - /etc/localtime:/etc/localtime:ro

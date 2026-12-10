@@ -30,17 +30,17 @@ enable_gitea: true
 
 enable_watchtower: true
 
-# Use the digests verified against the running Pi 4 containers.
-uptime_kuma_image: louislam/uptime-kuma:latest@sha256:70233f4acb5163fd2a59a49909cf01e44415cecff13dba69e3a86647a2919f83
-dozzle_image: amir20/dozzle:latest@sha256:74600d62dd73a72a5d36fbd0c98af649203df921d74310b7ed383ef63392358e
-portainer_image: portainer/portainer-ce:latest@sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639
-beszel_image: henrygd/beszel:latest@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2
-beszel_agent_image: henrygd/beszel-agent:latest@sha256:343254226ae57a5cc6f8c23c755b1464730aba2abc7043116a2e222711ec6e1a
-syncthing_image: lscr.io/linuxserver/syncthing:latest@sha256:91e5a75d719b4f9919fc5332c7350d1477cf07bd62143506cec88694e94fbbc9
-speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest@sha256:132d35a355474be17822e2ff3df4866407187ca978a768935fea06f52ae24493
-glances_image: nicolargo/glances:latest-full@sha256:ed5ea7545b91f06debb7c497859fcdfa4ef2da51ba3d1bc5625cf9f74724b912
-changedetection_image: ghcr.io/dgtlmoon/changedetection.io:latest@sha256:b6aae2572a0bf1a671b1b202365ddcfe16a31fa8a60be89df606705731b55f8b
-gitea_image: docker.gitea.com/gitea:1.27.3-rootless@sha256:1c17ecaead42eb3b5391553d8708103a4beb0e86edf5b9ebc1eb269c318845f2
+# Registry tags are updated by Watchtower.
+uptime_kuma_image: louislam/uptime-kuma:latest
+dozzle_image: amir20/dozzle:latest
+portainer_image: portainer/portainer-ce:latest
+beszel_image: henrygd/beszel:latest
+beszel_agent_image: henrygd/beszel-agent:latest
+syncthing_image: lscr.io/linuxserver/syncthing:latest
+speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest
+glances_image: nicolargo/glances:latest-full
+changedetection_image: ghcr.io/dgtlmoon/changedetection.io:latest
+gitea_image: docker.io/gitea/gitea:1-rootless
 
 enable_metube: true
-metube_image: ghcr.io/alexta69/metube:2026.11.24@sha256:c423654da5b9d29b02a8092713607b906d63d17fd7e0a2f52228218a0d3e2a7b
+metube_image: ghcr.io/alexta69/metube:latest

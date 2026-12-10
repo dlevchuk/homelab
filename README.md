@@ -62,8 +62,8 @@ work/              UI mockup templates (including bookmarks layout variants)
 
 - **CI:** one run per PR update, with checks selected by changed files. New commits
   cancel outdated runs; the weekly schedule runs the security audit only.
-- **Image updates:** Watchtower monitors Docker on Pi 4 and Pi 5 without
-  restarting application containers. Ansible owns the pinned image digests.
+- **Image updates:** Watchtower updates registry-backed Docker services on Pi 4 and Pi 5.
+  Locally built dashboards are updated by Ansible.
 - **Deployment:** Raspberry Pi changes on `main`, or manual execution; running
   deployments are allowed to finish.
 - **Power alerts:** daily text summaries from public Chernihivoblenergo JSON, with manual execution available through GitHub Actions.

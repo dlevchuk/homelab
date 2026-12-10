@@ -51,12 +51,14 @@ directory and checks SSH host keys collected over Tailscale during setup.
 
 ### Docker image updates
 
-Pi 4 and Pi 5 run the maintained NickFedor Watchtower fork in monitor-only
-mode. It does not recreate application containers or clean up images. The
-application image digests remain pinned in Ansible; to roll out a newer pinned
-image, update its digest in Git and deploy that host. Watchtower does not
-rewrite pins or replace a dependency-update PR. Mosquitto on Pi 5 remains pinned
-to an ARM64-compatible image.
+Pi 4 and Pi 5 run the maintained NickFedor Watchtower fork. It checks
+registry-backed running services daily at 06:00 in the host time zone and
+recreates containers when a newer image appears on their configured tags.
+Persistent volumes are kept; old images are not automatically removed.
+The locally built Pi Dashboard is excluded because Ansible builds it from
+the repository, and the updater is itself pinned and excluded. Gitea stays on
+the `1-rootless` major channel; Mosquitto stays on `2.1-alpine`. Other apps follow
+their configured registry channels.
 
 Renovate is intentionally disabled for this repository. Dependabot continues to
 handle GitHub Actions dependencies.
