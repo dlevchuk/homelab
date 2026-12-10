@@ -1,2 +1,13 @@
 views:
-  - !include homelab-pi-zero-view.yaml
+  - title: Pi Zero
+    path: pi-zero
+    icon: mdi:raspberry-pi
+    type: sections
+    max_columns: 2
+    header:
+      layout: start
+      card:
+        type: markdown
+        text_only: true
+        content: "[Open Pi Zero Dashboard](http://zero.tail72e9f.ts.net:8080/)"
+    sections: !include homelab-pi-zero-sections.yaml

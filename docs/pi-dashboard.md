@@ -219,8 +219,11 @@ Open **Pi5 Tuzhar** in the Home Assistant sidebar. The **Pi 5** view
 contains the host controls and outage schedule. The **Tuzhar** view contains
 the temperature, humidity and battery readings and the Zigbee gateway status.
 
-The Pi 5 overview puts the 12-hour CPU temperature chart under **Host and
-cooling** and the 12-hour motion timeline under **Motion and controls**.
+The Pi 5 overview puts live host readings and motion controls first, then
+planned outages and OLED controls. Both 12-hour history charts sit together
+below, side by side on wider screens. The **Pi Zero** tab under **Pi5 Tuzhar**
+keeps the sensor view without an external shortcut; the separate **Pi Zero**
+sidebar dashboard still links to its hardware dashboard.
 
 The **SSD1306 OLED** section controls the physical Pi 5 display. **System
 status** shows live CPU temperature, CPU load and RAM usage. **Pixel dance**
@@ -233,8 +236,7 @@ The previous LED setting resumes after the alert. A manual LED command
 overrides the flash. The Pi 5 dashboard's own alarm toggle uses the same
 signal and takes over triggering it when enabled.
 
-The **Fan output** tile shows the PWM percentage. Use **Open Pi 5 Dashboard**
-to open wiring, GPIO and fan controls.
+The **Fan output** tile shows the PWM percentage.
 
 Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted from the current list. **Diesel price history** shows seven days of Recorder data in two native charts to keep fewer price lines in each view. Each chart scales to its own prices; compare the axis labels when switching charts. Each current price links to a Google Maps search for nearby stations in that network. The price list annotates standard Army+ Pluses diesel discounts published by the program. The annotations are maintained in YAML and displayed separately from the network price. Check current terms in the Army+ app.
 

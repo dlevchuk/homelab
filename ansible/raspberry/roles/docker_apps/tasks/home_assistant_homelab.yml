@@ -35,6 +35,7 @@
         - homelab-fuel-dashboard.yaml
         - homelab-pi-zero-dashboard.yaml
         - homelab-pi-zero-view.yaml
+        - homelab-pi-zero-sections.yaml
         - homelab_outage_schedule.py
         - "{{ role_path }}/../thermal_cam/files/outage_slots.py"
       register: docker_apps_ha_files

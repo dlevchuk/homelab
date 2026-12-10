@@ -3,7 +3,7 @@ views:
     path: overview
     icon: mdi:raspberry-pi
     type: sections
-    max_columns: 3
+    max_columns: 2
     sections:
       - type: grid
         cards:
@@ -37,26 +37,6 @@ views:
             grid_options:
               columns: 6
               rows: 1
-          - type: button
-            name: Open Pi 5 Dashboard
-            icon: mdi:open-in-new
-            show_icon: true
-            icon_height: 20px
-            tap_action:
-              action: url
-              url_path: http://pi5.tail72e9f.ts.net:8080/sensors
-            grid_options:
-              columns: 12
-              rows: 2
-          - type: history-graph
-            title: CPU temperature · Last 12 hours
-            hours_to_show: 12
-            entities:
-              - entity: sensor.pi_5_cpu_temperature
-                name: CPU temperature
-            grid_options:
-              columns: 12
-              rows: auto
       - type: grid
         cards:
           - type: heading
@@ -105,72 +85,6 @@ views:
             grid_options:
               columns: 6
               rows: 1
-          - type: history-graph
-            title: Motion · Last 12 hours
-            hours_to_show: 12
-            entities:
-              - entity: binary_sensor.pi_5_motion
-                name: Motion
-            grid_options:
-              columns: 12
-              rows: 2
-      - type: grid
-        cards:
-          - type: heading
-            heading: SSD1306 OLED
-            icon: mdi:monitor-small
-          - type: button
-            name: System status
-            icon: mdi:chart-line
-            icon_height: 22px
-            tap_action:
-              action: perform-action
-              perform_action: rest_command.pi5_oled
-              data:
-                mode: status
-            grid_options:
-              columns: 6
-              rows: 2
-          - type: button
-            name: Pixel dance
-            icon: mdi:human-handsup
-            icon_height: 22px
-            tap_action:
-              action: perform-action
-              perform_action: rest_command.pi5_oled
-              data:
-                mode: dance
-            grid_options:
-              columns: 6
-              rows: 2
-          - type: button
-            name: Scroll text
-            icon: mdi:text-shadow
-            icon_height: 22px
-            tap_action:
-              action: perform-action
-              perform_action: script.pi5_oled_scroll_text
-            grid_options:
-              columns: 6
-              rows: 2
-          - type: button
-            name: Clear display
-            icon: mdi:monitor-off
-            icon_height: 22px
-            tap_action:
-              action: perform-action
-              perform_action: rest_command.pi5_oled
-              data:
-                mode: clear
-            grid_options:
-              columns: 6
-              rows: 2
-          - type: entities
-            entities:
-              - entity: input_text.pi5_oled_marquee_text
-            grid_options:
-              columns: 12
-              rows: 2
       - type: grid
         cards:
           - type: heading
@@ -233,6 +147,85 @@ views:
               - **Schedule mirror** · {{ 'Outage active' if zero_active else (zero_next | timestamp_custom('%d %b, %H:%M', true) if zero_next else 'No next outage') }}
               - **Ukraine Energy Monitor** · {{ 'Outage active' if monitor_active else (monitor_next | timestamp_custom('%d %b, %H:%M', true) if monitor_next else 'No next outage') }}
               {% endif %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: SSD1306 OLED
+            icon: mdi:monitor-small
+          - type: button
+            name: System status
+            icon: mdi:chart-line
+            icon_height: 22px
+            tap_action:
+              action: perform-action
+              perform_action: rest_command.pi5_oled
+              data:
+                mode: status
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            name: Pixel dance
+            icon: mdi:human-handsup
+            icon_height: 22px
+            tap_action:
+              action: perform-action
+              perform_action: rest_command.pi5_oled
+              data:
+                mode: dance
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            name: Scroll text
+            icon: mdi:text-shadow
+            icon_height: 22px
+            tap_action:
+              action: perform-action
+              perform_action: script.pi5_oled_scroll_text
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: button
+            name: Clear display
+            icon: mdi:monitor-off
+            icon_height: 22px
+            tap_action:
+              action: perform-action
+              perform_action: rest_command.pi5_oled
+              data:
+                mode: clear
+            grid_options:
+              columns: 6
+              rows: 2
+          - type: entities
+            entities:
+              - entity: input_text.pi5_oled_marquee_text
+            grid_options:
+              columns: 12
+              rows: 2
+      - type: grid
+        cards:
+          - type: history-graph
+            title: CPU temperature · Last 12 hours
+            hours_to_show: 12
+            entities:
+              - entity: sensor.pi_5_cpu_temperature
+                name: CPU temperature
+            grid_options:
+              columns: 12
+              rows: 4
+      - type: grid
+        cards:
+          - type: history-graph
+            title: Motion · Last 12 hours
+            hours_to_show: 12
+            entities:
+              - entity: binary_sensor.pi_5_motion
+                name: Motion
+            grid_options:
+              columns: 12
+              rows: 4
   - title: Tuzhar
     path: tuzhar
     type: sections
