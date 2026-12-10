@@ -21,6 +21,25 @@
 
 - name: Install and validate Home Assistant homelab configuration
   block:
+    - name: Ensure the Home Assistant local web directory exists
+      ansible.builtin.file:
+        path: "{{ docker_dir }}/homeassistant/config/www"
+        state: directory
+        owner: "{{ docker_user }}"
+        group: "{{ docker_user }}"
+        mode: "0755"
+
+    - name: Download the verified ApexCharts Card module
+      ansible.builtin.get_url:
+        url: https://github.com/RomRider/apexcharts-card/releases/download/v2.4.0/apexcharts-card.js
+        checksum: sha256:5dedb1029d0575870504e59752e5a8e4ddc7cd00ec5bfa829cf5b283deebdb1b
+        dest: "{{ docker_dir }}/homeassistant/config/www/homelab-apexcharts-card-2.4.0.js"
+        owner: "{{ docker_user }}"
+        group: "{{ docker_user }}"
+        mode: "0644"
+        timeout: 30
+      when: not ansible_check_mode
+
     - name: Install the package and dashboards
       ansible.builtin.copy:
         src: "{{ item if item.startswith('/') else 'home_assistant/' ~ item }}"

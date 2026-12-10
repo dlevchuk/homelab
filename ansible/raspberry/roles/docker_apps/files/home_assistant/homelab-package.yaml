@@ -268,6 +268,10 @@ rest_command:
     content_type: application/json
     payload: "{}"
 
+frontend:
+  extra_module_url:
+    - /local/homelab-apexcharts-card-2.4.0.js
+
 lovelace:
   dashboards:
     pi-zero:
