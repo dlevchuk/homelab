@@ -53,6 +53,16 @@
   loop: [thermal-media-sync.service, thermal-media-sync.timer]
   register: thermal_media_units
 
+- name: Allow the dashboard to start only the media import service
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/thermal-media-refresh
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "/usr/sbin/visudo -cf %s"
+    content: |
+      {{ thermal_user }} ALL=(root) NOPASSWD: /usr/bin/systemctl start thermal-media-sync.service
+
 - name: Activate the weekly media import timer
   ansible.builtin.systemd:
     name: thermal-media-sync.timer

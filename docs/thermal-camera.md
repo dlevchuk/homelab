@@ -46,9 +46,9 @@ Assistant package on Pi 5 with the `ha_homelab` Ansible tag.
 
 ## Goodreads and IMDb
 
-In **Infographics → Books & Films**, use **Import File** in the relevant card. Goodreads accepts `library.csv`, and IMDb accepts `ratings.csv`. A ZIP containing one matching CSV also works. Files are limited to 8 MiB. Each successful import replaces only that provider’s summary in SQLite. A failed import leaves the previous summary intact.
+In **Infographics → Books & Films**, select **Refresh now** to check the backup repository and update both cards without uploading files. The button waits for the existing `thermal-media-sync.service` and then shows whether any data changed. Legacy CSV/ZIP API uploads are still supported.
 
-Pi Zero checks the private `dlevchuk/web-account-backup` repository every Monday at 03:00 Kyiv time via `thermal-media-sync.timer`. Each card shows the next scheduled check in Kyiv time below its **Imported** timestamp. The check imports only changed CSVs after the browser extension writes them to GitHub. Manual uploads also work. The timer uses a read-only repository deploy key. After replacing Pi Zero, register its new public key from `/home/pi/.ssh/id_thermal_media.pub` in the backup repository. Check the timer with `systemctl list-timers thermal-media-sync.timer` and the last import with `journalctl -u thermal-media-sync.service -n 20`.
+Pi Zero checks the private `dlevchuk/web-account-backup` repository every Monday at 03:00 Kyiv time via `thermal-media-sync.timer`. Each card shows the next scheduled check in Kyiv time below its **Imported** timestamp. The check imports only changed CSVs after the browser extension writes them to GitHub. The timer uses a read-only repository deploy key. After replacing Pi Zero, register its new public key from `/home/pi/.ssh/id_thermal_media.pub` in the backup repository. Check the timer with `systemctl list-timers thermal-media-sync.timer` and the last import with `journalctl -u thermal-media-sync.service -n 20`.
 
 The reading chart uses Goodreads **Date Read** from the read shelf. The film chart uses IMDb **Date Rated** for movies and TV movies. Ratings for TV series and mini-series are counted separately. The database stores aggregates and up to three recent titles per provider.
 
@@ -65,6 +65,7 @@ The reading chart uses Goodreads **Date Read** from the read shelf. The film cha
 | `/api/db/outage?days=N` | `GET` | Daily outage statistics from SQLite for last N days (default 30) |
 | `/api/db/outage_calendar`, `/api/db/outage_monthly` | `GET` | Calendar and monthly outage totals |
 | `/api/media` | `GET` | Imported book and film summaries and the next scheduled import |
+| `/api/media/refresh` | `POST` | Start the GitHub backup sync and return both updated summaries; same-origin, empty body, `Content-Type: application/json` |
 | `/api/media/books`, `/api/media/films` | `POST` | Import a CSV or ZIP with `Content-Type: application/octet-stream` |
 | `/sys/reboot`, `/sys/shutdown` | `POST` | Restart or power off Pi Zero |
 
