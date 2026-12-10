@@ -220,7 +220,7 @@ contains the host controls and outage schedule. The **Tuzhar** view contains
 the temperature, humidity and battery readings and the Zigbee gateway status.
 
 The Pi 5 overview puts live host readings and motion controls first, then
-planned outages and OLED controls. Both 12-hour history charts sit together
+planned outages and OLED controls. The 12-hour ApexCharts cards show CPU temperature and motion (clear or active)
 below, side by side on wider screens. The **Pi Zero** tab under **Pi5 Tuzhar**
 keeps the sensor view without an external shortcut; the separate **Pi Zero**
 sidebar dashboard still links to its hardware dashboard.
@@ -238,7 +238,7 @@ signal and takes over triggering it when enabled.
 
 The **Fan output** tile shows the PWM percentage.
 
-Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted from the current list. **Diesel price history** shows seven days of Recorder data in two native charts to keep fewer price lines in each view. Each chart scales to its own prices; compare the axis labels when switching charts. Each current price links to a Google Maps search for nearby stations in that network. The price list annotates standard Army+ Pluses diesel discounts published by the program. The annotations are maintained in YAML and displayed separately from the network price. Check current terms in the Army+ app.
+Open **Car** in the Home Assistant sidebar. Its compact **Diesel prices** card lists standard diesel (ДП) from the installed Ukraine Fuel Prices integration in ascending UAH/L order. Stale or unavailable prices and premium diesel (ДП+) are omitted from the current list. **Diesel price history** shows seven days of Recorder data in two ApexCharts cards. Prices stay flat until the next recorded change, and tapping a legend item hides or shows that network. Each chart scales to its own prices; compare the axis labels when switching charts. Each current price links to a Google Maps search for nearby stations in that network. The price list annotates standard Army+ Pluses diesel discounts published by the program. The annotations are maintained in YAML and displayed separately from the network price. Check current terms in the Army+ app.
 
 **Before you drive** shows six-hour Open-Meteo forecasts near Home, using Home Assistant's Home zone rounded to 0.1° for the request. On wide screens the history charts sit side by side above the price and trip cards. **Documents and insurance** keeps the expiry and reminder settings. Set **Insurance expiry date** and enable **Insurance reminders** to get local Home Assistant notifications at 09:00 on the expiry date and 1, 7 and 14 days before.
 
@@ -250,8 +250,10 @@ update the `notify.mobile_app_…` action in the package.
 
 The `ha_homelab` Ansible tag deploys this package and its dashboard on Pi 5.
 The role validates the Home Assistant configuration before restarting the
-container. Existing Home Assistant integrations and dashboards stay in their
-own configuration.
+container. Ansible installs a checksum-pinned [ApexCharts Card](https://github.com/RomRider/apexcharts-card/releases/tag/v2.4.0)
+module locally. HACS is not required, and existing Lovelace resources stay in their
+current mode. Don't register a second ApexCharts module through HACS or Resources.
+The Pi Zero view and other dashboards keep their original cards.
 
 
 ### Pi 5 scheduled outage shutdown

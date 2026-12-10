@@ -206,26 +206,57 @@ views:
               rows: 2
       - type: grid
         cards:
-          - type: history-graph
-            title: CPU temperature · Last 12 hours
-            hours_to_show: 12
-            entities:
+          - type: custom:apexcharts-card
+            graph_span: 12h
+            header:
+              show: true
+              title: CPU temperature · Last 12 hours
+              show_states: true
+              colorize_states: true
+            grid_options:
+              columns: 12
+              rows: auto
+            apex_config:
+              chart:
+                height: 210
+            series:
               - entity: sensor.pi_5_cpu_temperature
                 name: CPU temperature
-            grid_options:
-              columns: 12
-              rows: 4
+                unit: °C
+                type: area
+                color: "#37BBAC"
+                opacity: 0.20
+                stroke_width: 2
+                curve: straight
       - type: grid
         cards:
-          - type: history-graph
-            title: Motion · Last 12 hours
-            hours_to_show: 12
-            entities:
-              - entity: binary_sensor.pi_5_motion
-                name: Motion
+          - type: custom:apexcharts-card
+            graph_span: 12h
+            header:
+              show: true
+              title: Motion · Last 12 hours
             grid_options:
               columns: 12
-              rows: 4
+              rows: auto
+            yaxis:
+              - min: 0
+                max: 1
+                apex_config:
+                  tickAmount: 1
+                  labels:
+                    formatter: 'EVAL:(value) => value === 1 ? "Motion" : "Clear"'
+            apex_config:
+              chart:
+                height: 210
+            series:
+              - entity: binary_sensor.pi_5_motion
+                name: Motion
+                type: area
+                color: "#E9A735"
+                opacity: 0.22
+                stroke_width: 2
+                curve: stepline
+                transform: 'return x === "on" ? 1 : x === "off" ? 0 : null;'
   - title: Tuzhar
     path: tuzhar
     type: sections

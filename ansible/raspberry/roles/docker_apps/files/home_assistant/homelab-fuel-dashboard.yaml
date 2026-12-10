@@ -7,13 +7,25 @@ views:
     sections:
       - type: grid
         cards:
-          - type: history-graph
-            title: Diesel price history · Major networks · 7 days
-            hours_to_show: 168
+          - type: custom:apexcharts-card
+            graph_span: 7d
+            header:
+              show: true
+              title: Diesel price history · Major networks · 7 days
             grid_options:
               columns: full
-              rows: 6
-            entities:
+              rows: auto
+            apex_config:
+              chart:
+                height: 285
+              legend:
+                position: bottom
+            all_series_config:
+              curve: stepline
+              stroke_width: 2
+              float_precision: 2
+              unit: UAH/L
+            series:
               - entity: sensor.okko_dp_2
                 name: OKKO
                 color: "#9D8CFF"
@@ -31,13 +43,25 @@ views:
                 color: "#DC6672"
       - type: grid
         cards:
-          - type: history-graph
-            title: Diesel price history · Other networks · 7 days
-            hours_to_show: 168
+          - type: custom:apexcharts-card
+            graph_span: 7d
+            header:
+              show: true
+              title: Diesel price history · Other networks · 7 days
             grid_options:
               columns: full
-              rows: 6
-            entities:
+              rows: auto
+            apex_config:
+              chart:
+                height: 285
+              legend:
+                position: bottom
+            all_series_config:
+              curve: stepline
+              stroke_width: 2
+              float_precision: 2
+              unit: UAH/L
+            series:
               - entity: sensor.autotrans_dp
                 name: Autotrans
                 color: "#56B4E9"
