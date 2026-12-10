@@ -28,6 +28,8 @@ enable_wishlist_price_sync: true
 # GitHub repository mirrors live on Pi 4.
 enable_gitea: true
 
+enable_watchtower: true
+
 # Use the digests verified against the running Pi 4 containers.
 uptime_kuma_image: louislam/uptime-kuma:latest@sha256:70233f4acb5163fd2a59a49909cf01e44415cecff13dba69e3a86647a2919f83
 dozzle_image: amir20/dozzle:latest@sha256:74600d62dd73a72a5d36fbd0c98af649203df921d74310b7ed383ef63392358e

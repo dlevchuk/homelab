@@ -82,7 +82,7 @@ changedetection_tailscale_enabled: false
 enable_wishlist_price_sync: false
 
 # Digests verified against the running Pi 5 containers.
-enable_watchtower: false
+enable_watchtower: true
 enable_mosquitto: true
 speedtest_image: lscr.io/linuxserver/speedtest-tracker:latest@sha256:5b9532220c558055a999bee20b190adc5a17c6fdbdc81b7af44538773899ae59
 syncthing_image: lscr.io/linuxserver/syncthing:latest@sha256:91e5a75d719b4f9919fc5332c7350d1477cf07bd62143506cec88694e94fbbc9

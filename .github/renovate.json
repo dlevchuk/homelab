@@ -1,40 +1,4 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "enabledManagers": [
-    "custom.regex",
-    "dockerfile"
-  ],
-  "includePaths": [
-    "ansible/raspberry/**"
-  ],
-  "automerge": false,
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^ansible\\/raspberry\\/.+\\.ya?ml$/"
-      ],
-      "matchStrings": [
-        "(?:^|\\n)[ \\t]*(?:image|[a-z_]+_image):[ \\t]*[\"']?(?<depName>[a-zA-Z0-9_./-]+):(?<currentValue>[a-zA-Z0-9_][a-zA-Z0-9_.-]*)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
-      ],
-      "datasourceTemplate": "docker"
-    }
-  ],
-  "packageRules": [
-    {
-      "matchDatasources": [
-        "docker"
-      ],
-      "pinDigests": true
-    },
-    {
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "local/**"
-      ],
-      "enabled": false
-    }
-  ]
+  "enabled": false
 }

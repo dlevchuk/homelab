@@ -14,6 +14,10 @@ portainer_admin_password: "{{ lookup('env', 'PORTAINER_ADMIN_PASSWORD') | defaul
 # Docker engine
 enable_docker_install: true
 
+# Watchtower is opt-in and reports only; Ansible remains the deployment source.
+enable_watchtower: false
+watchtower_image: nickfedor/watchtower:1.25.0@sha256:319ead263bd498962c50c15fa7ba829cbbda002ca59a059847e72b3668c7f907
+
 # --- Weekly backup into the shared Syncthing folder ---
 enable_docker_backup: true
 # Cron checks every day at this time (and once after every boot) and runs the

@@ -1,0 +1,16 @@
+---
+- name: Run Watchtower in monitor-only mode
+  community.docker.docker_container:
+    name: watchtower
+    image: "{{ watchtower_image }}"
+    state: started
+    restart_policy: unless-stopped
+    env:
+      WATCHTOWER_SCHEDULE: "0 0 6 * * *"
+      WATCHTOWER_MONITOR_ONLY: "true"
+      WATCHTOWER_CLEANUP: "false"
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"

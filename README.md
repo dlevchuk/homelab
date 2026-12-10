@@ -11,7 +11,7 @@ monitoring and configuration for Windows, Linux and WSL hosts.
 
 [All documentation](docs/index.md)
 
-- [Deploy or update a host](docs/deployment.md) — CI, digest pins, Renovate and local deployment.
+- [Deploy or update a host](docs/deployment.md) — CI, image monitoring and local deployment.
 - [Recover deployment credentials](docs/deployment.md#recover-a-deployment-without-github-secrets) — Ansible Vault and the macOS Keychain helper.
 - [Configure Wi-Fi](docs/wifi.md) — client networks and fallback hotspot through GitHub Secrets or Vault.
 - [Back up or restore a Pi](docs/backup-restore.md) — Docker data, recovery after power loss and SD-card replacement.
@@ -62,8 +62,8 @@ work/              UI mockup templates (including bookmarks layout variants)
 
 - **CI:** one run per PR update, with checks selected by changed files. New commits
   cancel outdated runs; the weekly schedule runs the security audit only.
-- **Image updates:** Renovate proposes digest changes for Raspberry Pi Docker
-  images once its GitHub App has access. Pi 4 already uses digest pins in Ansible.
+- **Image updates:** Watchtower monitors Docker on Pi 4 and Pi 5 without
+  restarting application containers. Ansible owns the pinned image digests.
 - **Deployment:** Raspberry Pi changes on `main`, or manual execution; running
   deployments are allowed to finish.
 - **Power alerts:** daily text summaries from public Chernihivoblenergo JSON, with manual execution available through GitHub Actions.

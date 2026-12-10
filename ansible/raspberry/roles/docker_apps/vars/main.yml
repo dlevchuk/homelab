@@ -29,6 +29,11 @@ docker_app_catalog:
     containers:
       - name: speedtest
         enabled: "{{ enable_speedtest | bool }}"
+  watchtower:
+    file: docker_watchtower.yml
+    containers:
+      - name: watchtower
+        enabled: "{{ enable_watchtower | bool }}"
   glances:
     file: docker_glances.yml
     containers:
