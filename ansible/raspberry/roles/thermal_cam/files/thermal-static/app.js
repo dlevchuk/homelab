@@ -835,6 +835,18 @@ function renderMedia(kind, summary, nextImport){
     mediaElement('p', nextImportLabel, 'stat-sub'));
 }
 
+function renderMediaFreshness(freshness){
+  const el = document.getElementById('media-freshness');
+  const checked = freshness?.checked;
+  const stamp = value => kyivDateTime.format(new Date(value * 1000));
+  const statuses = [['goodreads','Goodreads'],['imdb','IMDb'],['feedly','Feedly']].map(([key,label]) => {
+    const value = freshness?.sources?.[key];
+    return label + ': ' + (value ? stamp(value) : 'not reported yet');
+  });
+  el.textContent = (checked ? 'Last sync check: ' + stamp(checked) : 'Sync check not recorded yet')
+    + ' · Last successful exports: ' + statuses.join(' · ');
+}
+
 let mediaChange = 0;
 
 async function loadMedia(){
@@ -845,6 +857,7 @@ async function loadMedia(){
     const data = await response.json();
     if(version !== mediaChange) return;
     for(const kind of Object.keys(mediaLabels)) renderMedia(kind, data[kind], data.next_import);
+    renderMediaFreshness(data.freshness);
   }catch{
     if(version === mediaChange){
       document.getElementById('media-refresh-status').textContent = 'Could not load data.';
@@ -866,6 +879,7 @@ async function refreshMedia(){
     const data = await response.json();
     if(!response.ok) throw new Error(data.error);
     for(const kind of Object.keys(mediaLabels)) renderMedia(kind, data[kind], data.next_import);
+    renderMediaFreshness(data.freshness);
     status.textContent = data.changed ? 'Updated.' : (data.books && data.films ? 'No new changes.' : 'No new backups found.');
   }catch(error){
     status.textContent = error.message || 'Refresh failed.';
