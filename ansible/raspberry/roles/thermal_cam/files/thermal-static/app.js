@@ -758,9 +758,9 @@ function showVisitedCountries(){
 }
 
 const mediaLabels = {
-  books: {file:'library.csv', total:'Read', queue:'Want to read', scale:5,
+  books: {total:'Read', queue:'Want to read', scale:5,
           years:'Books read by year', recent:'Recently read'},
-  films: {file:'ratings.csv', total:'Films rated', queue:'Series rated', scale:10,
+  films: {total:'Films rated', queue:'Series rated', scale:10,
           years:'Film ratings by year', recent:'Recently rated films'}
 };
 
@@ -779,7 +779,7 @@ function renderMedia(kind, summary, nextImport){
   const labels = mediaLabels[kind];
   el.replaceChildren();
   if(!summary){
-    el.append(mediaElement('p', 'Upload ' + labels.file + ' or a ZIP export.', 'stat-sub'),
+    el.append(mediaElement('p', 'No backup imported yet.', 'stat-sub'),
       mediaElement('p', nextImportLabel, 'stat-sub'));
     return;
   }
@@ -846,31 +846,29 @@ async function loadMedia(){
     if(version !== mediaChange) return;
     for(const kind of Object.keys(mediaLabels)) renderMedia(kind, data[kind], data.next_import);
   }catch{
-    for(const kind of Object.keys(mediaLabels)){
-      document.getElementById('media-' + kind + '-status').textContent = 'Could not load data.';
+    if(version === mediaChange){
+      document.getElementById('media-refresh-status').textContent = 'Could not load data.';
     }
   }
 }
 
-async function importMedia(kind, input){
-  const file = input.files[0];
-  input.value = '';
-  if(!file) return;
-  const status = document.getElementById('media-' + kind + '-status');
-  const button = document.getElementById('media-' + kind + '-button');
+async function refreshMedia(){
+  const status = document.getElementById('media-refresh-status');
+  const button = document.getElementById('media-refresh-button');
+  if(button.disabled) return;
   button.disabled = true;
-  status.textContent = 'Importing…';
+  mediaChange++;
+  status.textContent = 'Checking backups…';
   try{
-    const response = await fetch('/api/media/' + kind, {
-      method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file
+    const response = await fetch('/api/media/refresh', {
+      method:'POST', headers:{'Content-Type':'application/json'}
     });
     const data = await response.json();
     if(!response.ok) throw new Error(data.error);
-    mediaChange++;
-    renderMedia(kind, data, data.next_import);
-    status.textContent = 'Updated.';
+    for(const kind of Object.keys(mediaLabels)) renderMedia(kind, data[kind], data.next_import);
+    status.textContent = data.changed ? 'Updated.' : (data.books && data.films ? 'No new changes.' : 'No new backups found.');
   }catch(error){
-    status.textContent = error.message || 'Import failed.';
+    status.textContent = error.message || 'Refresh failed.';
   }finally{
     button.disabled = false;
   }

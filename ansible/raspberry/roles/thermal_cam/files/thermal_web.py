@@ -478,7 +478,9 @@ DASHBOARD_ICONS = (
     '<link rel="apple-touch-icon" href="/favicon-pi0-v2.png">'
 )
 
-JSON_WRITE_PATHS = {"/settings/update", "/sys/reboot", "/sys/shutdown"}
+MEDIA_REFRESH_PATH = "/api/media/refresh"
+MEDIA_REFRESH_LOCK = threading.Lock()
+JSON_WRITE_PATHS = {"/settings/update", "/sys/reboot", "/sys/shutdown", MEDIA_REFRESH_PATH}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -510,6 +512,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == MEDIA_REFRESH_PATH and not BME_ONLY:
+            self._refresh_media()
+            return
         if path in JSON_WRITE_PATHS and not BME_ONLY:
             self._handle_json_write(path)
             return
@@ -539,6 +544,37 @@ class Handler(BaseHTTPRequestHandler):
             return
         thermal_db.save_media_summary(kind, summary)
         self._json({**thermal_db.media_summaries()[kind], "next_import": next_media_import()})
+
+    def _refresh_media(self):
+        # Require a same-origin browser request; no CORS support is provided.
+        origin = self.headers.get("Origin")
+        if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin") or (
+            origin and urlparse(origin).netloc != self.headers.get("Host")
+        ):
+            self._json({"error": "Cross-origin refresh is not allowed."}, 403)
+            return
+        if self.headers.get_content_type() != "application/json":
+            self._json({"error": "Content-Type must be application/json."}, 415)
+            return
+        if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
+            self._json({"error": "Refresh does not accept a body."}, 400)
+            return
+        if not MEDIA_REFRESH_LOCK.acquire(blocking=False):
+            self._json({"error": "Refresh already in progress."}, 409)
+            return
+        try:
+            before = thermal_db.media_summaries()
+            subprocess.run(
+                ["/usr/bin/sudo", "-n", "/usr/bin/systemctl", "start", "thermal-media-sync.service"],
+                check=True, timeout=310, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            after = thermal_db.media_summaries()
+        except (OSError, subprocess.SubprocessError, sqlite3.Error):
+            self._json({"error": "Refresh failed. Reload to see the last available data."}, 503)
+            return
+        finally:
+            MEDIA_REFRESH_LOCK.release()
+        self._json({**after, "changed": before != after, "next_import": next_media_import()})
 
     def _handle_json_write(self, path):
         if self.headers.get_content_type() != "application/json":
