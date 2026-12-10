@@ -1,0 +1,63 @@
+name: Discord webhook status (read only)
+
+on:
+  push:
+    branches: [codex/discord-webhook-readonly-dec10]
+    paths: [.github/workflows/discord-webhook-readonly.yml]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read webhook metadata without posting
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlsplit, urlunsplit
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, request, fp, code, msg, headers, newurl):
+                  return None
+
+          configured = os.environ.get("WEBHOOK_URL", "")
+          if not configured:
+              print("webhook_configuration=missing")
+              raise SystemExit(0)
+          try:
+              p = urlsplit(configured)
+              valid = (
+                  p.scheme == "https"
+                  and p.netloc in {"discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"}
+                  and re.fullmatch(r"/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9._-]+/?", p.path)
+              )
+              if not valid:
+                  print("webhook_configuration=unexpected_format")
+                  raise SystemExit(0)
+              req = Request(urlunsplit((p.scheme, p.netloc, p.path, "", "")), method="GET",
+                            headers={"User-Agent": "python-requests/2.32.5", "Accept": "application/json"})
+              try:
+                  with build_opener(NoRedirect()).open(req, timeout=12) as response:
+                      print(f"webhook_http_status={response.status}")
+              except HTTPError as e:
+                  print(f"webhook_http_status={e.code}")
+                  try:
+                      body = json.loads(e.read(16384))
+                      code = body.get("code") if isinstance(body, dict) else None
+                      if type(code) is int:
+                          print(f"discord_error_code={code}")
+                  except (ValueError, OSError):
+                      pass
+              except (URLError, TimeoutError, OSError):
+                  print("webhook_check=network_error")
+          except (ValueError, UnicodeError):
+              print("webhook_configuration=unexpected_format")
+          PY
