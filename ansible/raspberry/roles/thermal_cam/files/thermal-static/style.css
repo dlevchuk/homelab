@@ -152,6 +152,7 @@ table.rec-table th{color:#888;font-weight:600;text-transform:uppercase;font-size
 .media-card.films{--media:#e7ad74}
 .media-card .card-header{gap:8px;flex-wrap:wrap}
 .media-card .card-header h3{font-size:15px;text-transform:none}
+.media-refresh-message:empty{display:none}
 .media-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
 .media-stat strong{display:block;color:var(--media);font-size:22px;font-variant-numeric:tabular-nums}
 .media-chart{display:flex;gap:5px;margin:8px 0 12px}

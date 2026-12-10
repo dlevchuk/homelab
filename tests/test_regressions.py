@@ -273,6 +273,22 @@ class ThermalTests(unittest.TestCase):
         handler.do_POST()
         handler._json.assert_called_once_with({'error': 'Endpoint not found.'}, 404)
 
+    def test_media_refresh_controls_are_inside_both_cards(self):
+        handler = self.web.Handler.__new__(self.web.Handler)
+        handler.path = '/'
+        handler.command = 'GET'
+        sent = {}
+        handler._asset = lambda data, mime: sent.update({'body': data.decode(), 'mime': mime})
+        handler.do_GET()
+
+        page = sent['body']
+        self.assertEqual(page.count('data-media-refresh='), 2)
+        for kind in ('books', 'films'):
+            card = page.split(f'<article class="card media-card {kind}">', 1)[1].split('</article>', 1)[0]
+            self.assertIn(f'data-media-refresh="{kind}"', card)
+            self.assertIn(f'id="media-{kind}-refresh-status" role="status"', card)
+        self.assertNotIn('id="media-refresh-button"', page)
+
     def test_pinout_supports_collapse_toggle_and_zero_orientation_guide(self):
         handler = self.web.Handler.__new__(self.web.Handler)
         handler.path = '/'

@@ -860,16 +860,20 @@ async function loadMedia(){
     renderMediaFreshness(data.freshness);
   }catch{
     if(version === mediaChange){
-      document.getElementById('media-refresh-status').textContent = 'Could not load data.';
+      document.getElementById('media-load-status').textContent = 'Could not load data.';
     }
   }
 }
 
-async function refreshMedia(){
-  const status = document.getElementById('media-refresh-status');
-  const button = document.getElementById('media-refresh-button');
+async function refreshMedia(button){
   if(button.disabled) return;
-  button.disabled = true;
+  const buttons = document.querySelectorAll('[data-media-refresh]');
+  const status = document.getElementById('media-' + button.dataset.mediaRefresh + '-refresh-status');
+  for(const control of buttons){
+    control.disabled = true;
+    document.getElementById('media-' + control.dataset.mediaRefresh + '-refresh-status').textContent = '';
+  }
+  document.getElementById('media-load-status').textContent = '';
   mediaChange++;
   status.textContent = 'Checking backups…';
   try{
@@ -884,7 +888,7 @@ async function refreshMedia(){
   }catch(error){
     status.textContent = error.message || 'Refresh failed.';
   }finally{
-    button.disabled = false;
+    for(const control of buttons) control.disabled = false;
   }
 }
 

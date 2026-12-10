@@ -420,16 +420,25 @@
     </section>
     <section class="infographic-section" aria-labelledby="media-title">
       <h2 id="media-title">Books &amp; Films</h2>
-      <button type="button" class="btn-sm" id="media-refresh-button" onclick="refreshMedia()">Refresh now</button>
-      <p class="stat-sub" id="media-refresh-status" role="status"></p>
+      <p class="stat-sub media-refresh-message" id="media-load-status" role="status"></p>
       <p class="stat-sub" id="media-freshness"></p>
       <div class="media-grid">
         <article class="card media-card books">
-          <div class="card-header"><h3>Books <span class="stat-sub">· Goodreads</span></h3></div>
+          <div class="card-header">
+            <h3>Books <span class="stat-sub">· Goodreads</span></h3>
+            <button type="button" class="btn-sm" data-media-refresh="books" aria-label="Refresh now from backups, Books card"
+              title="Check Goodreads and IMDb backups" onclick="refreshMedia(this)">Refresh now</button>
+          </div>
+          <p class="stat-sub media-refresh-message" id="media-books-refresh-status" role="status"></p>
           <div id="media-books-content"></div>
         </article>
         <article class="card media-card films">
-          <div class="card-header"><h3>Films <span class="stat-sub">· IMDb</span></h3></div>
+          <div class="card-header">
+            <h3>Films <span class="stat-sub">· IMDb</span></h3>
+            <button type="button" class="btn-sm" data-media-refresh="films" aria-label="Refresh now from backups, Films card"
+              title="Check Goodreads and IMDb backups" onclick="refreshMedia(this)">Refresh now</button>
+          </div>
+          <p class="stat-sub media-refresh-message" id="media-films-refresh-status" role="status"></p>
           <div id="media-films-content"></div>
         </article>
       </div>
