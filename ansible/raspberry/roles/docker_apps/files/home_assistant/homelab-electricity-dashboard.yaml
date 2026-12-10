@@ -7,6 +7,33 @@ views:
     sections:
       - type: grid
         cards:
+          - type: custom:auto-entities
+            card:
+              type: entities
+              title: Needs attention
+              show_header_toggle: false
+            show_empty: false
+            grid_options:
+              columns: 12
+              rows: auto
+            sort:
+              method: name
+            filter:
+              include:
+                - entity_id: "/^sensor[.]pi_zero_(cpu_temperature|uptime)$/"
+                  state: "unavailable"
+                - entity_id: "/^sensor[.]pi_zero_(cpu_temperature|uptime)$/"
+                  state: "unknown"
+                - entity_id: binary_sensor.zigbee_gateway_problem
+                  state: "on"
+                - domain: sensor
+                  attributes:
+                    device_class: battery
+                    unit_of_measurement: "%"
+                  state: "< 20"
+                - entity_id: sensor.temperature_humidity_sensor_battery
+                  state: "< 20"
+            unique: true
           - type: heading
             heading: Host and cooling
             icon: mdi:raspberry-pi

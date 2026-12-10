@@ -130,20 +130,55 @@ views:
               {% set hourly = state_attr('sensor.car_road_forecast', 'hourly') %}
               {% set start = states('sensor.car_road_forecast') | int(0) %}
               {% if hourly and 0 <= as_timestamp(now()) - start < 7200 and
-                    hourly.temperature_2m | reject('none') | list and hourly.visibility | reject('none') | list
-                    and hourly.wind_gusts_10m | reject('none') | list %}
-              - <ha-icon icon="mdi:thermometer"></ha-icon> **{{ hourly.temperature_2m | reject("none") | min }} °C** minimum
-              - <ha-icon icon="mdi:snowflake"></ha-icon> **{{ hourly.snowfall | reject("none") | sum | round(1) }} cm** snow
-              - <ha-icon icon="mdi:weather-fog"></ha-icon> **{{ ((hourly.visibility | reject("none") | min) / 1000) | round(1) }} km** minimum visibility
-              - <ha-icon icon="mdi:weather-windy"></ha-icon> **{{ (hourly.wind_gusts_10m | reject("none") | max) | round }} km/h** peak gusts
-
+                    hourly.temperature_2m | reject('none') | list and hourly.visibility | reject('none') | list %}
+              **{{ hourly.temperature_2m | reject('none') | min }} °C** minimum ·
+              **{{ ((hourly.visibility | reject('none') | min) / 1000) | round(1) }} km** minimum visibility
               {% if hourly.weather_code | select('in', [56, 57, 66, 67]) | list %}
-              **Freezing rain or drizzle possible.**
+              <br>**Freezing rain or drizzle possible.**
               {% endif %}
-              _Next 6 hours · [Open-Meteo](https://open-meteo.com/)_
               {% else %}
               Road forecast unavailable.
               {% endif %}
+          - type: custom:bubble-card
+            card_type: button
+            button_type: name
+            name: Forecast details
+            icon: mdi:weather-partly-snowy-rainy
+            grid_options:
+              columns: 12
+              rows: 1
+            button_action:
+              tap_action:
+                action: navigate
+                navigation_path: "#road-forecast"
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#road-forecast"
+            name: Road forecast
+            icon: mdi:road-variant
+            cards:
+              - type: markdown
+                content: |
+                  {% set hourly = state_attr('sensor.car_road_forecast', 'hourly') %}
+                  {% set start = states('sensor.car_road_forecast') | int(0) %}
+                  {% macro metric(value, unit, scale=1, digits=0) -%}
+                    {%- if is_number(value) -%}
+                      {{ '%.*f' | format(digits, value | float * scale) }} {{ unit }}
+                    {%- else -%}
+                      —
+                    {%- endif -%}
+                  {%- endmacro %}
+                  {% if hourly and hourly.time and 0 <= as_timestamp(now()) - start < 7200 %}
+                  {% for ts in hourly.time[:6] %}
+                  {% set i = loop.index0 %}
+                  **{{ ts | timestamp_custom('%H:%M', true) }}** · {{ metric(hourly.temperature_2m[i] | default(none), '°C', 1, 1) }} · {{ metric(hourly.visibility[i] | default(none), 'km visibility', 0.001, 1) }}
+                  <br>Gusts: {{ metric(hourly.wind_gusts_10m[i] | default(none), 'km/h') }} · Snow: {{ metric(hourly.snowfall[i] | default(none), 'cm', 1, 1) }}{% if hourly.weather_code[i] | default(none) in [56, 57, 66, 67] %} · **Freezing rain or drizzle possible**{% endif %}
+
+                  {% endfor %}
+                  _Next 6 hours · [Open-Meteo](https://open-meteo.com/)_
+                  {% else %}
+                  A fresh road forecast is unavailable.
+                  {% endif %}
           - type: markdown
             title: Ukrhydrometcenter · Current conditions
             grid_options:
