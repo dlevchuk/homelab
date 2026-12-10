@@ -40,6 +40,26 @@
         timeout: 30
       when: not ansible_check_mode
 
+    - name: Download the verified community dashboard modules
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        checksum: "sha256:{{ item.sha256 }}"
+        dest: "{{ docker_dir }}/homeassistant/config/www/{{ item.filename }}"
+        owner: "{{ docker_user }}"
+        group: "{{ docker_user }}"
+        mode: "0644"
+        timeout: 30
+      loop:
+        - filename: homelab-auto-entities-1.16.1.js
+          url: https://raw.githubusercontent.com/thomasloven/lovelace-auto-entities/360722dc512f6f3aea3bbfbe08553b06c37880b6/auto-entities.js
+          sha256: b7327b2fcd39f1fb859b60b53c869760d1d762ab4d4e4617b748971f528bd407
+        - filename: homelab-bubble-card-3.4.3.js
+          url: https://github.com/Clooos/Bubble-Card/releases/download/v3.4.3/bubble-card.js
+          sha256: 51b54894e51624d8a4596a576ad82b084df69cc7c9473aeaa167f255e01fb396
+      loop_control:
+        label: "{{ item.filename }}"
+      when: not ansible_check_mode
+
     - name: Install the package and dashboards
       ansible.builtin.copy:
         src: "{{ item if item.startswith('/') else 'home_assistant/' ~ item }}"

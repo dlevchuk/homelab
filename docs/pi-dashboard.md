@@ -252,7 +252,11 @@ The `ha_homelab` Ansible tag deploys this package and its dashboard on Pi 5.
 The role validates the Home Assistant configuration before restarting the
 container. Ansible installs a checksum-pinned [ApexCharts Card](https://github.com/RomRider/apexcharts-card/releases/tag/v2.4.0)
 module locally. HACS is not required, and existing Lovelace resources stay in their
-current mode. Don't register a second ApexCharts module through HACS or Resources.
+current mode. Auto Entities adds **Needs attention** to Pi 5 (unavailable Pi Zero host sensors,
+Zigbee gateway problems and battery percentages below 20); the card hides when there are no
+matches. The disconnected Pi Zero environmental sensor is excluded. In **Car**, **Forecast details** opens a Bubble Card pop-up with an hourly road
+forecast. Both are community cards, installed and checksum-pinned by Ansible like ApexCharts.
+Do not add a second copy of these modules through Marketplace, HACS or Lovelace Resources.
 The Pi Zero view and other dashboards keep their original cards.
 
 

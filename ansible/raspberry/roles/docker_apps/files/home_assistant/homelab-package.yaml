@@ -271,6 +271,8 @@ rest_command:
 frontend:
   extra_module_url:
     - /local/homelab-apexcharts-card-2.4.0.js
+    - /local/homelab-auto-entities-1.16.1.js
+    - /local/homelab-bubble-card-3.4.3.js
 
 lovelace:
   dashboards:
