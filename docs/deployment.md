@@ -54,7 +54,7 @@ directory and checks SSH host keys collected over Tailscale during setup.
 Pi 4 and Pi 5 run the maintained NickFedor Watchtower fork. It checks
 registry-backed running services daily at 06:00 in the host time zone and
 recreates containers when a newer image appears on their configured tags.
-Persistent volumes are kept; old images are not automatically removed.
+Persistent volumes are kept; Watchtower removes superseded images after updates.
 The locally built Pi Dashboard is excluded because Ansible builds it from
 the repository, and the updater is itself pinned and excluded. Gitea stays on
 the `1-rootless` major channel; Mosquitto stays on `2.1-alpine`. Other apps follow
