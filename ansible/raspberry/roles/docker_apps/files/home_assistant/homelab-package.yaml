@@ -86,6 +86,7 @@ command_line:
       json_attributes:
         - next_outage
         - next_shutdown_at
+        - next_oled_outage_at
 
 
 template:
@@ -282,18 +283,15 @@ rest_command:
     payload: >-
       {% set sensor = states.sensor.outage_mirror_schedule %}
       {% set age = as_timestamp(now()) - as_timestamp(sensor.last_reported | default(none), 0) %}
-      {% set start = as_timestamp(state_attr('sensor.outage_mirror_schedule', 'next_shutdown_at'), none) %}
+      {% set start = as_timestamp(state_attr('sensor.outage_mirror_schedule', 'next_oled_outage_at'), none) %}
       {% set status = states('sensor.outage_mirror_schedule') %}
-      {% if not 0 <= age <= 120 %}
+      {% if not 0 <= age <= 120 or status not in
+            ('Schedule available', 'Scheduled outage active', 'No more outages scheduled today') %}
         {{ {'state': 'unavailable'} | to_json }}
-      {% elif status == 'Scheduled outage active' %}
-        {{ {'state': 'active'} | to_json }}
-      {% elif status == 'Schedule available' and start is not none %}
+      {% elif start is not none %}
         {{ {'state': 'upcoming', 'start': start | int} | to_json }}
-      {% elif status == 'No more outages scheduled today' %}
-        {{ {'state': 'none'} | to_json }}
       {% else %}
-        {{ {'state': 'unavailable'} | to_json }}
+        {{ {'state': 'none'} | to_json }}
       {% endif %}
   pi5_motion_alert:
     url: http://127.0.0.1:8080/api/motion-alert

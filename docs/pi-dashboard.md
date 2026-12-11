@@ -228,8 +228,10 @@ sidebar dashboard still links to its hardware dashboard.
 The **SSD1306 OLED** section controls the physical Pi 5 display. **Outage
 countdown** is the startup screen and uses Home Assistant's existing outage
 schedule mirror. It counts down to the scheduled electricity outage, not to
-the separate Pi shutdown. It reports an active outage, no scheduled outage,
-or unavailable schedule instead of showing a misleading zero. Select
+the separate Pi shutdown. It always looks for the next start, including
+tomorrow if published; it does not count down to power restoration. If
+there is no known upcoming outage or the schedule is unavailable, it shows
+that state instead of a misleading zero. Select
 **Outage countdown** to return after using another display mode. **System
 status** shows live CPU temperature, CPU load and RAM usage. **Pixel dance**
 plays the animation, **OLED scrolling text** + **Scroll text** scrolls custom

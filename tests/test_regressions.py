@@ -221,6 +221,18 @@ class ThermalTests(unittest.TestCase):
         result = mirror.summarize(days, "5.1", now)
         self.assertTrue(result["is_outage_now"])
         self.assertIsNone(result["next_shutdown_at"])
+        self.assertIsNone(result["next_oled_outage_at"])
+        next_day["9"] = "no"
+        result = mirror.summarize(days, "5.1", now)
+        self.assertEqual(result["next_oled_outage_at"],
+                         (tomorrow + self.outage.timedelta(hours=8)).isoformat())
+        self.assertIsNone(result["next_shutdown_at"])
+        today["24"] = "yes"
+        next_day["1"] = "yes"
+        result = mirror.summarize(days, "5.1", now)
+        self.assertEqual(result["next_oled_outage_at"],
+                         (tomorrow + self.outage.timedelta(hours=8)).isoformat())
+        self.assertIsNone(result["next_shutdown_at"])
 
     def test_time_sync_requires_successful_yes(self):
         for status, stdout, expected in [(0, 'yes\n', True), (1, 'yes\n', False), (0, 'no\n', False)]:
