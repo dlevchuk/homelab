@@ -135,8 +135,8 @@ class DashboardProfiles(unittest.TestCase):
         self.assertEqual(lines(schedule, 4660, 12)[1], "00h 01m")
         self.assertEqual(lines(schedule, 4661, 12), ("Awaiting schedule update", None))
         self.assertEqual(lines(schedule, 1000, 161), ("Schedule unavailable", None))
-        self.assertEqual(lines(("active", None, 10), 1000, 12), ("Scheduled outage active", None))
-        self.assertEqual(lines(("none", None, 10), 1000, 12), ("No more outages today", None))
+        self.assertEqual(lines(("active", None, 10), 1000, 12), ("No upcoming outage", None))
+        self.assertEqual(lines(("none", None, 10), 1000, 12), ("No upcoming outage", None))
         with patch.multiple(DASHBOARD, oled_mode="countdown", oled_ready=False), \
              patch.object(DASHBOARD, "write_oled") as write:
             DASHBOARD.refresh_oled_status()

@@ -193,10 +193,8 @@ def oled_countdown_lines(schedule, now, elapsed):
     state, start, updated = schedule
     if state == "unavailable" or elapsed - updated > 150:
         return "Schedule unavailable", None
-    if state == "active":
-        return "Scheduled outage active", None
-    if state == "none":
-        return "No more outages today", None
+    if state in ("none", "active"):
+        return "No upcoming outage", None
     if start <= now:
         return "Awaiting schedule update", None
     hours, minutes = divmod(ceil((start - now) / 60), 60)
