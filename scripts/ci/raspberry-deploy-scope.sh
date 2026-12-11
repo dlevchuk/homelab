@@ -4,7 +4,13 @@ set -euo pipefail
 limit="$MANUAL_LIMIT"
 tags=""
 
-if [[ "$EVENT" == workflow_dispatch && "${HEALTHCHECKS_ONLY:-false}" == true ]]; then
+if [[ "$EVENT" == workflow_dispatch && "${PI5_DASHBOARD_ONLY:-false}" == true ]]; then
+  if [[ "$limit" != rpi-pi5 || "${HEALTHCHECKS_ONLY:-false}" == true ]]; then
+    echo "::error::Pi 5 dashboard-only deployment requires limit rpi-pi5 and no Healthchecks-only option"
+    exit 1
+  fi
+  tags=pi_dashboard
+elif [[ "$EVENT" == workflow_dispatch && "${HEALTHCHECKS_ONLY:-false}" == true ]]; then
   case "$limit" in
     rpi-pi4|rpi-pi5|rpi-zero) tags=external_healthchecks ;;
     *) echo "::error::Select exactly one Pi for a Healthchecks-only deployment"; exit 1 ;;

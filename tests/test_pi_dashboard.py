@@ -150,6 +150,20 @@ class DashboardProfiles(unittest.TestCase):
             DASHBOARD.refresh_oled_status()
             write.assert_called_once_with("countdown", initialize=True)
 
+    def test_oled_terminal_digits_fit_between_header_and_footer(self):
+        glyphs = set()
+        for digit in range(10):
+            draw = Mock()
+            DASHBOARD.draw_oled_timer_digits(draw, f"{digit}{digit}:{digit}{digit}")
+            segments = tuple(tuple(p.args[0]) for p in draw.polygon.call_args_list)
+            self.assertTrue(segments)
+            self.assertTrue(all(26 <= x <= 102 and 19 <= y <= 45
+                                for polygon in segments for x, y in polygon))
+            self.assertEqual([p.args[0] for p in draw.rectangle.call_args_list],
+                             [(63, 27, 64, 29), (63, 35, 64, 37)])
+            glyphs.add(segments)
+        self.assertEqual(len(glyphs), 10)
+
     def test_oled_schedule_updates_do_not_interrupt_manual_modes(self):
         from io import BytesIO
         from email.message import Message

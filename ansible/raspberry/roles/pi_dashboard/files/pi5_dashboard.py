@@ -210,6 +210,34 @@ def oled_countdown_font(size):
     return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
 
 
+# Seven-segment display order: top, upper right, lower right, bottom,
+# lower left, upper left, centre.
+OLED_DIGIT_SEGMENTS = (
+    "abcdef", "bc", "abdeg", "abcdg", "bcfg",
+    "acdfg", "acdefg", "abc", "abcdefg", "abcdfg",
+)
+
+
+def draw_oled_timer_digits(draw, countdown):
+    segments = (
+        ("a", 3, 0, 11, 2), ("b", 12, 3, 14, 11),
+        ("c", 12, 15, 14, 23), ("d", 3, 24, 11, 26),
+        ("e", 0, 15, 2, 23), ("f", 0, 3, 2, 11),
+        ("g", 3, 12, 11, 14),
+    )
+    for x, digit in zip((26, 45, 69, 88), countdown.replace(":", "")):
+        for name, x0, y0, x1, y1 in segments:
+            if name not in OLED_DIGIT_SEGMENTS[int(digit)]:
+                continue
+            # Trim the four corner pixels for the angular terminal look.
+            draw.polygon([(x + u, 19 + v) for u, v in (
+                (x0 + 1, y0), (x1 - 1, y0), (x1, y0 + 1), (x1, y1 - 1),
+                (x1 - 1, y1), (x0 + 1, y1), (x0, y1 - 1), (x0, y0 + 1),
+            )], fill=1)
+    for y in (27, 35):
+        draw.rectangle((63, y, 64, y + 2), fill=1)
+
+
 def oled_countdown_frame():
     from PIL import Image, ImageDraw
 
@@ -217,9 +245,14 @@ def oled_countdown_frame():
     draw = ImageDraw.Draw(image)
     caption, countdown = oled_countdown_lines(oled_schedule, time.time(), time.monotonic())
     # The yellow band of the two-tone panel is the top 16 rows.
-    draw.text((64, 3), "ДО ВІДКЛЮЧЕННЯ", font=oled_countdown_font(11), fill=1, anchor="mt")
+    draw.line((8, 10, 11, 4), fill=1)
+    draw.line((12, 10, 15, 4), fill=1)
+    draw.text((70, 3), "ДО ВІДКЛЮЧЕННЯ", font=oled_countdown_font(9), fill=1, anchor="mt")
+    for x, dx in ((7, 1), (120, -1)):
+        for y, dy in ((18, 1), (47, -1)):
+            draw.line(((x, y + 5 * dy), (x, y), (x + 7 * dx, y)), fill=1)
     if countdown:
-        draw.text((64, 21), countdown, font=oled_countdown_font(31), fill=1, anchor="mt")
+        draw_oled_timer_digits(draw, countdown)
     draw.text((64, 52 if countdown else 34), caption,
               font=oled_countdown_font(10), fill=1, anchor="mt")
     return oled_framebuffer(image)
