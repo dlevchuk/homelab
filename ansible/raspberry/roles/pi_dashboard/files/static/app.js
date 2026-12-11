@@ -304,7 +304,7 @@ async function sendControl(path, payload, statusId = 'control-status') {
 async function setOled(mode) {
   if (await sendControl('/api/oled', {mode}, 'oled-control-status')) {
     document.getElementById('oled-control-status').textContent =
-      {status: 'Showing live system status', dance: 'Playing pixel dance', clear: 'Display cleared'}[mode];
+      {countdown: 'Showing outage countdown', status: 'Showing live system status', dance: 'Playing pixel dance', clear: 'Display cleared'}[mode];
   }
 }
 

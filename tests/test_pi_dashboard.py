@@ -45,6 +45,7 @@ class DashboardProfiles(unittest.TestCase):
             self.assertIn('Board edge →', page)
             self.assertIn('id="oled-marquee-text"', page)
             self.assertIn('Scroll text', page)
+            self.assertIn('Outage countdown', page)
             self.assertNotIn('Show test image', page)
 
     def test_standalone_services_and_health_work_without_helper(self):
@@ -125,6 +126,46 @@ class DashboardProfiles(unittest.TestCase):
                 DASHBOARD.refresh_host_resources()
             self.assertEqual([call.args for call in request.call_args_list], [("GET", "/resources")] * 2)
             samples.assert_called_once_with(101, 2, 50)
+
+    def test_oled_countdown_default_and_schedule_states(self):
+        self.assertEqual(DASHBOARD.oled_mode, "countdown")
+        lines = DASHBOARD.oled_countdown_lines
+        schedule = ("upcoming", 4661, 10)
+        self.assertEqual(lines(schedule, 1000, 12), ("Time until outage", "01h 02m"))
+        self.assertEqual(lines(schedule, 4660, 12)[1], "00h 01m")
+        self.assertEqual(lines(schedule, 4661, 12), ("Awaiting schedule update", None))
+        self.assertEqual(lines(schedule, 1000, 161), ("Schedule unavailable", None))
+        self.assertEqual(lines(("active", None, 10), 1000, 12), ("Scheduled outage active", None))
+        self.assertEqual(lines(("none", None, 10), 1000, 12), ("No more outages today", None))
+        with patch.multiple(DASHBOARD, oled_mode="countdown", oled_ready=False), \
+             patch.object(DASHBOARD, "write_oled") as write:
+            DASHBOARD.refresh_oled_status()
+            write.assert_called_once_with("countdown", initialize=True)
+
+    def test_oled_schedule_updates_do_not_interrupt_manual_modes(self):
+        from io import BytesIO
+        from email.message import Message
+
+        def post_schedule(payload, ip="127.0.0.1"):
+            body = json.dumps(payload).encode()
+            req = Mock(path="/api/oled/schedule", client_address=(ip, 1234))
+            req.headers = Message()
+            req.headers["Content-Type"] = "application/json"
+            req.headers["Content-Length"] = str(len(body))
+            req.rfile = BytesIO(body)
+            DASHBOARD.DashboardHandler.do_POST(req)
+            return req._json.call_args
+
+        valid = {"state": "upcoming", "start": 2000}
+        with patch.multiple(DASHBOARD, PI5_HARDWARE=True, oled_mode="clear", oled_schedule=None), \
+             patch.object(DASHBOARD.time, "time", return_value=1000), \
+             patch.object(DASHBOARD.time, "monotonic", return_value=15):
+            self.assertEqual(post_schedule(valid, "192.0.2.2").kwargs["status"], 403)
+            self.assertEqual(post_schedule({"state": "upcoming", "start": True}).kwargs["status"], 400)
+            self.assertIsNone(DASHBOARD.oled_schedule)
+            self.assertEqual(post_schedule(valid).args[0], {"ok": True})
+            self.assertEqual(DASHBOARD.oled_schedule, ("upcoming", 2000, 15))
+            self.assertEqual(DASHBOARD.oled_mode, "clear")
 
     def test_oled_marquee_validates_text_and_updates_mode(self):
         from io import BytesIO

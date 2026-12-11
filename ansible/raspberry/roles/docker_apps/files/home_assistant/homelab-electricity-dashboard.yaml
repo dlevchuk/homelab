@@ -180,6 +180,18 @@ views:
             heading: SSD1306 OLED
             icon: mdi:monitor-small
           - type: button
+            name: Outage countdown
+            icon: mdi:timer-outline
+            icon_height: 22px
+            tap_action:
+              action: perform-action
+              perform_action: rest_command.pi5_oled
+              data:
+                mode: countdown
+            grid_options:
+              columns: 12
+              rows: 2
+          - type: button
             name: System status
             icon: mdi:chart-line
             icon_height: 22px

@@ -11,6 +11,7 @@ Controls:
 
 import fcntl
 import os
+from math import ceil
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from html import escape
@@ -181,9 +182,40 @@ gpiod = None
 
 
 oled_lock = threading.Lock()
-oled_mode = "clear"
+oled_mode = "countdown"
+oled_ready = False
+oled_schedule = ("unavailable", None, 0)
 oled_marquee_text = ""
 oled_marquee_offset = 0
+
+
+def oled_countdown_lines(schedule, now, elapsed):
+    state, start, updated = schedule
+    if state == "unavailable" or elapsed - updated > 150:
+        return "Schedule unavailable", None
+    if state == "active":
+        return "Scheduled outage active", None
+    if state == "none":
+        return "No more outages today", None
+    if start <= now:
+        return "Awaiting schedule update", None
+    hours, minutes = divmod(ceil((start - now) / 60), 60)
+    return "Time until outage", f"{hours:02d}h {minutes:02d}m"
+
+
+def oled_countdown_frame():
+    from PIL import Image, ImageDraw, ImageFont
+
+    image = Image.new("1", (128, 64))
+    draw = ImageDraw.Draw(image)
+    caption, countdown = oled_countdown_lines(oled_schedule, time.time(), time.monotonic())
+    draw.text((64, 7), "POWER SCHEDULE", font=ImageFont.load_default(size=13), fill=1, anchor="mt")
+    draw.line((0, 23, 127, 23), fill=1)
+    draw.text((64, 30 if countdown else 41), caption,
+              font=ImageFont.load_default(size=10), fill=1, anchor="mt")
+    if countdown:
+        draw.text((64, 44), countdown, font=ImageFont.load_default(size=21), fill=1, anchor="mt")
+    return oled_framebuffer(image)
 
 
 def oled_status_frame():
@@ -312,17 +344,21 @@ def animate_oled():
 
 
 def refresh_oled_status():
+    global oled_ready
     with oled_lock:
-        if oled_mode == "status":
+        if oled_mode in ("status", "countdown"):
             try:
-                write_oled("status", initialize=False)
+                write_oled(oled_mode, initialize=not oled_ready)
             except OSError:
-                pass  # Retry on the next metrics refresh.
+                oled_ready = False  # Reinitialize on the next metrics refresh.
 
 
 def write_oled(mode, initialize=True, phase=0, text=""):
+    global oled_ready
     frame = bytearray(128 * 8)
-    if mode == "status":
+    if mode == "countdown":
+        frame = oled_countdown_frame()
+    elif mode == "status":
         frame = oled_status_frame()
     elif mode == "dance":
         frame = oled_dance_frame(phase)
@@ -352,6 +388,7 @@ def write_oled(mode, initialize=True, phase=0, text=""):
         for start in range(0, len(frame), 16):
             bus.write(b"\x40" + frame[start:start + 16])
         bus.write(b"\x00\xaf")
+    oled_ready = True
 
 
 def init_hardware():
@@ -804,7 +841,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
-        global auto_alarm_enabled, oled_mode, oled_marquee_text, oled_marquee_offset
+        global auto_alarm_enabled, oled_mode, oled_marquee_text, oled_marquee_offset, oled_schedule
         parsed = urlparse(self.path)
         if not PI5_HARDWARE:
             self._json({"ok": False, "error": "Hardware controls disabled"}, status=404)
@@ -842,9 +879,24 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": "Fan control unavailable"}, status=503)
             else:
                 self._json({"ok": True})
+        elif parsed.path == "/api/oled/schedule":
+            if self.client_address[0] != "127.0.0.1":
+                self._json({"ok": False, "error": "Local schedule source required"}, status=403)
+                return
+            state, start = payload.get("state"), payload.get("start")
+            now = time.time()
+            if (self.headers.get_content_type() != "application/json"
+                    or state not in ("unavailable", "active", "none", "upcoming")
+                    or (state == "upcoming" and (type(start) is not int or not now - 120 <= start <= now + 172800))
+                    or (state != "upcoming" and start is not None)):
+                self._json({"ok": False, "error": "Invalid outage schedule"}, status=400)
+                return
+            with oled_lock:
+                oled_schedule = (state, start, time.monotonic())
+            self._json({"ok": True})
         elif parsed.path == "/api/oled":
             mode = payload.get("mode")
-            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status", "dance", "marquee"):
+            if self.headers.get_content_type() != "application/json" or mode not in ("test", "clear", "status", "dance", "marquee", "countdown"):
                 self._json({"ok": False, "error": "Invalid OLED mode"}, status=400)
                 return
             text = ""
@@ -947,6 +999,7 @@ def main():
             threading.Thread(target=refresh_docker_metrics, daemon=True, name="docker-metrics").start()
         if PI5_HARDWARE:
             init_hardware()
+            refresh_oled_status()
             try:
                 turn_leds_off()
             except OSError:

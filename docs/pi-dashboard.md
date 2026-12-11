@@ -225,7 +225,12 @@ below, side by side on wider screens. The **Pi Zero** tab under **Pi5 Tuzhar**
 keeps the sensor view without an external shortcut; the separate **Pi Zero**
 sidebar dashboard still links to its hardware dashboard.
 
-The **SSD1306 OLED** section controls the physical Pi 5 display. **System
+The **SSD1306 OLED** section controls the physical Pi 5 display. **Outage
+countdown** is the startup screen and uses Home Assistant's existing outage
+schedule mirror. It counts down to the scheduled electricity outage, not to
+the separate Pi shutdown. It reports an active outage, no scheduled outage,
+or unavailable schedule instead of showing a misleading zero. Select
+**Outage countdown** to return after using another display mode. **System
 status** shows live CPU temperature, CPU load and RAM usage. **Pixel dance**
 plays the animation, **OLED scrolling text** + **Scroll text** scrolls custom
 text across the display, and **Clear display** blanks the screen.

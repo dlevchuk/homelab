@@ -196,6 +196,19 @@ automation:
         data:
           value: "{{ reminder_key }}"
 
+  - id: homelab_pi5_oled_outage_countdown
+    alias: Update Pi 5 OLED outage countdown
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: sensor.outage_mirror_schedule
+      - trigger: time_pattern
+        minutes: "/1"
+    actions:
+      - action: rest_command.pi5_oled_schedule
+
   - id: homelab_pi5_scheduled_poweroff
     alias: Pi 5 scheduled outage shutdown
     mode: single
@@ -262,6 +275,26 @@ rest_command:
     method: POST
     content_type: application/json
     payload: "{{ {'mode': mode, 'text': text} | to_json if text is defined else {'mode': mode} | to_json }}"
+  pi5_oled_schedule:
+    url: http://127.0.0.1:8080/api/oled/schedule
+    method: POST
+    content_type: application/json
+    payload: >-
+      {% set sensor = states.sensor.outage_mirror_schedule %}
+      {% set age = as_timestamp(now()) - as_timestamp(sensor.last_reported | default(none), 0) %}
+      {% set start = as_timestamp(state_attr('sensor.outage_mirror_schedule', 'next_shutdown_at'), none) %}
+      {% set status = states('sensor.outage_mirror_schedule') %}
+      {% if not 0 <= age <= 120 %}
+        {{ {'state': 'unavailable'} | to_json }}
+      {% elif status == 'Scheduled outage active' %}
+        {{ {'state': 'active'} | to_json }}
+      {% elif status == 'Schedule available' and start is not none %}
+        {{ {'state': 'upcoming', 'start': start | int} | to_json }}
+      {% elif status == 'No more outages scheduled today' %}
+        {{ {'state': 'none'} | to_json }}
+      {% else %}
+        {{ {'state': 'unavailable'} | to_json }}
+      {% endif %}
   pi5_motion_alert:
     url: http://127.0.0.1:8080/api/motion-alert
     method: POST
