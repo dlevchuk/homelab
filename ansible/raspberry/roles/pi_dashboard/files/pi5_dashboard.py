@@ -192,27 +192,36 @@ oled_marquee_offset = 0
 def oled_countdown_lines(schedule, now, elapsed):
     state, start, updated = schedule
     if state == "unavailable" or elapsed - updated > 150:
-        return "Schedule unavailable", None
+        return "Графік недоступний", None
     if state in ("none", "active"):
-        return "No upcoming outage", None
+        return "Немає в графіку", None
     if start <= now:
-        return "Awaiting schedule update", None
+        return "Чекаємо на графік", None
     hours, minutes = divmod(ceil((start - now) / 60), 60)
-    return "Time until outage", f"{hours:02d}h {minutes:02d}m"
+    start_at = time.localtime(start)  # Dashboard container uses Europe/Kyiv.
+    label = "Початок" if start_at[:3] == time.localtime(now)[:3] else "Завтра"
+    return f"{label} {time.strftime('%H:%M', start_at)}", f"{hours:02d}:{minutes:02d}"
+
+
+@lru_cache(maxsize=3)
+def oled_countdown_font(size):
+    from PIL import ImageFont
+
+    return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
 
 
 def oled_countdown_frame():
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
 
     image = Image.new("1", (128, 64))
     draw = ImageDraw.Draw(image)
     caption, countdown = oled_countdown_lines(oled_schedule, time.time(), time.monotonic())
-    draw.text((64, 7), "POWER SCHEDULE", font=ImageFont.load_default(size=13), fill=1, anchor="mt")
-    draw.line((0, 23, 127, 23), fill=1)
-    draw.text((64, 30 if countdown else 41), caption,
-              font=ImageFont.load_default(size=10), fill=1, anchor="mt")
+    # The yellow band of the two-tone panel is the top 16 rows.
+    draw.text((64, 3), "ДО ВІДКЛЮЧЕННЯ", font=oled_countdown_font(11), fill=1, anchor="mt")
     if countdown:
-        draw.text((64, 44), countdown, font=ImageFont.load_default(size=21), fill=1, anchor="mt")
+        draw.text((64, 21), countdown, font=oled_countdown_font(31), fill=1, anchor="mt")
+    draw.text((64, 52 if countdown else 34), caption,
+              font=oled_countdown_font(10), fill=1, anchor="mt")
     return oled_framebuffer(image)
 
 

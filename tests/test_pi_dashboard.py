@@ -131,12 +131,20 @@ class DashboardProfiles(unittest.TestCase):
         self.assertEqual(DASHBOARD.oled_mode, "countdown")
         lines = DASHBOARD.oled_countdown_lines
         schedule = ("upcoming", 4661, 10)
-        self.assertEqual(lines(schedule, 1000, 12), ("Time until outage", "01h 02m"))
-        self.assertEqual(lines(schedule, 4660, 12)[1], "00h 01m")
-        self.assertEqual(lines(schedule, 4661, 12), ("Awaiting schedule update", None))
-        self.assertEqual(lines(schedule, 1000, 161), ("Schedule unavailable", None))
-        self.assertEqual(lines(("active", None, 10), 1000, 12), ("No upcoming outage", None))
-        self.assertEqual(lines(("none", None, 10), 1000, 12), ("No upcoming outage", None))
+        with patch.object(DASHBOARD.time, "localtime", side_effect=[
+            (2026, 12, 11, 18, 31, 0, 4, 345, 0),
+            (2026, 12, 11, 17, 29, 59, 4, 345, 0),
+        ]):
+            self.assertEqual(lines(schedule, 1000, 12), ("Початок 18:31", "01:02"))
+        with patch.object(DASHBOARD.time, "localtime", side_effect=[
+            (2026, 12, 12, 0, 0, 0, 5, 346, 0),
+            (2026, 12, 11, 23, 59, 59, 4, 345, 0),
+        ]):
+            self.assertEqual(lines(schedule, 4660, 12), ("Завтра 00:00", "00:01"))
+        self.assertEqual(lines(schedule, 4661, 12), ("Чекаємо на графік", None))
+        self.assertEqual(lines(schedule, 1000, 161), ("Графік недоступний", None))
+        self.assertEqual(lines(("active", None, 10), 1000, 12), ("Немає в графіку", None))
+        self.assertEqual(lines(("none", None, 10), 1000, 12), ("Немає в графіку", None))
         with patch.multiple(DASHBOARD, oled_mode="countdown", oled_ready=False), \
              patch.object(DASHBOARD, "write_oled") as write:
             DASHBOARD.refresh_oled_status()
